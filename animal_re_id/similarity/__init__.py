@@ -19,5 +19,6 @@ from .splitters import (
     OpenSetYearSplitter,
     Split,
     Splitter,
+    ThresholdQueryAllSplitter,
     YearSplitter,
 )

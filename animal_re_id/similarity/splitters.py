@@ -166,3 +166,21 @@ class DiscoverySplitter(Splitter):
 
     def get_split_name(self) -> str:
         return "discovery"
+
+
+class ThresholdQueryAllSplitter(Splitter):
+    """Query are rows above the threshold, database are all rows (query-database and query-query matching)."""
+
+    ignore_same_identity = True
+
+    def __init__(self, threshold: int, column_name: str) -> None:
+        self.threshold = threshold
+        self.column_name = column_name
+
+    def get_split(self, metadata: pd.DataFrame) -> Split:
+        mask_query = metadata[self.column_name] > self.threshold
+        mask_database = pd.Series(True, index=metadata.index)
+        return Split(name=self.get_split_name(), mask_database=mask_database, mask_query=mask_query)
+
+    def get_split_name(self) -> str:
+        return f"query-all-{self.column_name}-{self.threshold}"
