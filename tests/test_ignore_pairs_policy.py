@@ -31,19 +31,19 @@ class TestAllowAllPairsPolicy:
 
     def test_get_pair_selector_returns_topk(self) -> None:
         policy = AllowAllPairsPolicy(cache_key="allow_all")
-        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", database_query_matching=True)
+        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", ignore_same_identity=False)
         assert isinstance(selector, TopkPairSelector)
 
 
 class TestDiagonalIgnorePairsPolicy:
     def test_get_pair_selector_returns_masked_selector(self) -> None:
         policy = DiagonalIgnorePairsPolicy(cache_key="diagonal")
-        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", database_query_matching=True)
+        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", ignore_same_identity=False)
         assert isinstance(selector, MaskedPairSelector)
 
     def test_get_ignore_mask_masks_diagonal(self) -> None:
         policy = DiagonalIgnorePairsPolicy(cache_key="diagonal")
-        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", database_query_matching=True)
+        selector = policy.get_pair_selector(matching_dataset=cast(MatchingDataset, None), matching_part="heads", ignore_same_identity=False)
 
         query = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a", "b"]}))
         database = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a", "c"]}))
@@ -56,13 +56,13 @@ class TestMetadataIgnorePairsPolicy:
     def test_get_pair_selector_returns_masked_selector(self) -> None:
         matching_dataset = make_matching_dataset(cols_unequal=[])
         policy = MetadataIgnorePairsPolicy(cache_key="match_opposite")
-        selector = policy.get_pair_selector(matching_dataset, "heads", False)
+        selector = policy.get_pair_selector(matching_dataset, "heads", True)
         assert isinstance(selector, MaskedPairSelector)
 
-    def test_get_ignore_mask_ignores_same_identity_for_query_query_matching(self) -> None:
+    def test_get_ignore_mask_ignores_same_identity_when_requested(self) -> None:
         matching_dataset = make_matching_dataset(cols_unequal=[])
         policy = MetadataIgnorePairsPolicy(cache_key="match_opposite")
-        selector = policy.get_pair_selector(matching_dataset, "heads", False)
+        selector = policy.get_pair_selector(matching_dataset, "heads", True)
 
         query = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a", "b"]}))
         database = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a", "c"]}))
@@ -78,7 +78,7 @@ class TestMetadataIgnorePairsPolicy:
     def test_get_ignore_mask_ignores_different_values_in_cols_unequal(self) -> None:
         matching_dataset = make_matching_dataset(cols_unequal=["orientation"], matching_part="front flippers")
         policy = MetadataIgnorePairsPolicy(cache_key="match_same")
-        selector = policy.get_pair_selector(matching_dataset, "front flippers", True)
+        selector = policy.get_pair_selector(matching_dataset, "front flippers", False)
 
         query = make_wildlife_dataset_like(pd.DataFrame({"orientation": ["left", "right"]}))
         database = make_wildlife_dataset_like(pd.DataFrame({"orientation": ["left", "left"]}))
@@ -92,16 +92,16 @@ class TestMetadataIgnorePairsPolicy:
         assert mask[1, 0]
         assert mask[1, 1]
 
-    def test_get_ignore_mask_ignores_same_identity_only_for_query_query_matching(self) -> None:
+    def test_get_ignore_mask_ignores_same_identity_only_when_requested(self) -> None:
         matching_dataset = make_matching_dataset(cols_unequal=[])
         policy = MetadataIgnorePairsPolicy(cache_key="k")
         query = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a"]}))
         database = make_wildlife_dataset_like(pd.DataFrame({"identity": ["a"]}))
 
-        mask_query_query = policy.get_pair_selector(matching_dataset, "heads", False).get_ignore_mask(query, database)
-        mask_query_database = policy.get_pair_selector(matching_dataset, "heads", True).get_ignore_mask(query, database)
-        assert mask_query_query[0, 0]
-        assert not mask_query_database[0, 0]
+        mask_ignore_same = policy.get_pair_selector(matching_dataset, "heads", True).get_ignore_mask(query, database)
+        mask_keep_same = policy.get_pair_selector(matching_dataset, "heads", False).get_ignore_mask(query, database)
+        assert mask_ignore_same[0, 0]
+        assert not mask_keep_same[0, 0]
 
     def test_cache_key_is_stored(self) -> None:
         policy = MetadataIgnorePairsPolicy(cache_key="match_opposite")

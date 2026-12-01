@@ -10,8 +10,8 @@ from ..datasets.datasets import MatchingDataset
 QUERY_QUERY_COLS_EQUAL = ["identity", "encounter_id"]
 
 
-def get_cols_equal(database_query_matching: bool) -> list[str]:
-    return [] if database_query_matching else QUERY_QUERY_COLS_EQUAL
+def get_cols_equal(ignore_same_identity: bool) -> list[str]:
+    return QUERY_QUERY_COLS_EQUAL if ignore_same_identity else []
 
 
 class IgnorePairsPolicy(ABC):
@@ -19,12 +19,12 @@ class IgnorePairsPolicy(ABC):
         self.cache_key = cache_key
 
     @abstractmethod
-    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, database_query_matching: bool) -> PairSelector:
+    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, ignore_same_identity: bool) -> PairSelector:
         raise NotImplementedError
 
 
 class AllowAllPairsPolicy(IgnorePairsPolicy):
-    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, database_query_matching: bool) -> PairSelector:
+    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, ignore_same_identity: bool) -> PairSelector:
         return TopkPairSelector()
 
 
@@ -36,13 +36,13 @@ class _DiagonalIgnoreMask(IgnoreMaskProvider):
 
 
 class DiagonalIgnorePairsPolicy(IgnorePairsPolicy):
-    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, database_query_matching: bool) -> MaskedPairSelector:
+    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, ignore_same_identity: bool) -> MaskedPairSelector:
         return MaskedPairSelector(TopkPairSelector(), _DiagonalIgnoreMask())
 
 
 class MetadataIgnorePairsPolicy(IgnorePairsPolicy):
-    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, database_query_matching: bool) -> MaskedPairSelector:
-        cols_equal = get_cols_equal(database_query_matching)
+    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, ignore_same_identity: bool) -> MaskedPairSelector:
+        cols_equal = get_cols_equal(ignore_same_identity)
         cols_unequal = matching_dataset.matching_parts[matching_part]["cols_unequal"]
         mask_provider = MetadataIgnoreMask(cols_equal, cols_unequal)
         return MaskedPairSelector(TopkPairSelector(), mask_provider)
@@ -60,8 +60,8 @@ class _CombinedIgnoreMask(IgnoreMaskProvider):
 
 
 class CombinedIgnorePairsPolicy(IgnorePairsPolicy):
-    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, database_query_matching: bool) -> MaskedPairSelector:
-        cols_equal = get_cols_equal(database_query_matching)
+    def get_pair_selector(self, matching_dataset: MatchingDataset, matching_part: str, ignore_same_identity: bool) -> MaskedPairSelector:
+        cols_equal = get_cols_equal(ignore_same_identity)
         cols_unequal = matching_dataset.matching_parts[matching_part]["cols_unequal"]
         mask_provider = _CombinedIgnoreMask([MetadataIgnoreMask(cols_equal, cols_unequal), _DiagonalIgnoreMask()])
         return MaskedPairSelector(TopkPairSelector(), mask_provider)

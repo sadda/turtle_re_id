@@ -31,9 +31,9 @@ class Split:
 
 
 class Splitter(ABC):
-    #: Whether query and database are disjoint sets for this splitter (True), or the
-    #: same set (False, e.g. discovery-style self-matching).
-    database_query_matching: bool
+    #: Whether pairs with the same identity or encounter_id are ignored. False for evaluation
+    #: splits, where these pairs are the ground truth, True for searching unknown matches.
+    ignore_same_identity: bool
 
     @abstractmethod
     def get_split(self, metadata: pd.DataFrame) -> Split:
@@ -46,7 +46,7 @@ class Splitter(ABC):
 
 
 class YearSplitter(Splitter, ABC):
-    database_query_matching = True
+    ignore_same_identity = False
 
     def __init__(self, split_year: int, year_col: str = "year", identity_col: str = "identity") -> None:
         self.split_year = split_year
@@ -99,7 +99,7 @@ class DisjointSetYearSplitter(YearSplitter):
 class ColumnValueSplitter(Splitter):
     """Splits by a metadata column: rows matching query_value go to query, rows matching database_value go to database."""
 
-    database_query_matching = True
+    ignore_same_identity = False
 
     def __init__(self, column_name: str, query_value: Any, database_value: Any) -> None:
         self.column_name = column_name
@@ -128,7 +128,7 @@ class ColumnValueSplitter(Splitter):
 class ClosedSetSplitter(Splitter):
     """Random closed-set split via wildlife_datasets' ClosedSetSplit: query only includes identities also in the database."""
 
-    database_query_matching = True
+    ignore_same_identity = False
 
     def __init__(self, ratio_train: float, seed: int = 666, identity_col: str = "identity") -> None:
         self.ratio_train = ratio_train
@@ -158,7 +158,7 @@ class MultiSeedClosedSetSplitter:
 
 
 class DiscoverySplitter(Splitter):
-    database_query_matching = False
+    ignore_same_identity = True
 
     def get_split(self, metadata: pd.DataFrame) -> Split:
         mask = pd.Series(True, index=metadata.index)
