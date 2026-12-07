@@ -59,7 +59,7 @@ class WildfusionPipelineSpec(PipelineSpec):
         self,
         name: str,
         pipeline1_fun: Callable[..., SimilarityPipeline],
-        pipeline2_fun: Callable[..., SimilarityPipeline],
+        pipeline2_fun: Callable[..., SimilarityPipeline] | list[Callable[..., SimilarityPipeline]],
         B: int | None = None,
     ) -> None:
         super().__init__(name, B)
@@ -69,7 +69,10 @@ class WildfusionPipelineSpec(PipelineSpec):
 
     def build(self, device: str, cache_prefix: str | None) -> None:
         pipeline1 = self.pipeline1_fun(device=device, cache_prefix=cache_prefix)
-        pipeline2 = self.pipeline2_fun(device=device, cache_prefix=cache_prefix)
+        if isinstance(self.pipeline2_fun, list):
+            pipeline2 = [pipeline_fun(device=device, cache_prefix=cache_prefix) for pipeline_fun in self.pipeline2_fun]
+        else:
+            pipeline2 = self.pipeline2_fun(device=device, cache_prefix=cache_prefix)
         self.wildfusion_similarity = Wildfusion_Similarity(pipeline1, pipeline2, self.B)
 
     def compute(

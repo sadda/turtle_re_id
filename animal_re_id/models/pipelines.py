@@ -23,12 +23,19 @@ from wildlife_tools.similarity.wildfusion import SimilarityPipeline, WildFusion
 
 
 class Wildfusion_Similarity:
-    def __init__(self, priority: SimilarityPipeline, pipeline: SimilarityPipeline, B: int, pair_selector: PairSelector | None = None) -> None:
+    def __init__(
+        self,
+        priority: SimilarityPipeline,
+        pipeline: SimilarityPipeline | list[SimilarityPipeline],
+        B: int,
+        pair_selector: PairSelector | None = None,
+    ) -> None:
         self.priority = priority
         self.pipeline = pipeline
+        self.pipelines = pipeline if isinstance(pipeline, list) else [pipeline]
         self.B = B
         self.wildfusion = WildFusion(
-            calibrated_pipelines=[self.pipeline],
+            calibrated_pipelines=self.pipelines,
             priority_pipeline=self.priority,
             pair_selector=pair_selector,
         )
