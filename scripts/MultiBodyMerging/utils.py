@@ -28,6 +28,10 @@ class Method(ABC):
     def get_Bs(self, Bs: list[int]) -> list[int]:
         return list(Bs)
 
+    def get_B_merged(self, matching_part: str, B: int | None) -> int | None:
+        # Budget which the merged prediction spends on matching_part
+        return B
+
     @abstractmethod
     def get_similarity(self, similarity: Similarities, B: int | None, B_max: int | None) -> np.ndarray:
         raise NotImplementedError
@@ -48,6 +52,26 @@ class MatcherMethod(Method):
         if B >= B_max:
             return similarity.matcher
         return restrict_similarity_by_B(similarity.priority, similarity.matcher, B)
+
+
+class BudgetMethod(Method):
+    # B is the number of matcher evaluations per query encounter, not per query image.
+    # Single parts spend the whole B on their own pairs, merged splits B among the parts by shares.
+    def __init__(self, name: str, calibration: Calibration, shares: dict[str, float]) -> None:
+        super().__init__(name, calibration)
+        self.shares = shares
+
+    def get_B_merged(self, matching_part: str, B: int | None) -> int | None:
+        # The part with the largest share gets what is left after rounding
+        matching_part_main = max(self.shares, key=self.shares.get)
+        if matching_part != matching_part_main:
+            return round(self.shares[matching_part] * B)
+        B_others = sum(round(share * B) for other, share in self.shares.items() if other != matching_part_main)
+        return B - B_others
+
+    def get_similarity(self, similarity: Similarities, B: int | None, B_max: int | None) -> np.ndarray:
+        encounters = similarity.query.metadata["encounter_id"].to_numpy()
+        return restrict_similarity_per_encounter(similarity.priority, similarity.matcher, encounters, B)
 
 
 @dataclass
@@ -75,6 +99,7 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             methods=[
                 PriorityMethod("miew", IdentityCalibration(matching_parts)),
                 MatcherMethod("miew-aliked", WeightedCalibration(matching_parts, {"heads": 1.25})),
+                BudgetMethod("miew-aliked-budget", WeightedCalibration(matching_parts, {"heads": 1.25}), {"heads": 0.7, "bodies": 0.1, "front flippers": 0.1, "hind flippers": 0.1}),
             ],
             matching_part_base="heads",
             y_max1=150,
@@ -89,6 +114,7 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             methods=[
                 PriorityMethod("dino", IdentityCalibration(matching_parts)),
                 MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
+                BudgetMethod("dino-aliked-budget", IdentityCalibration(matching_parts), {"heads": 0.7, "bodies": 0.1, "front flippers": 0.1, "hind flippers": 0.1}),
             ],
             matching_part_base="heads",
             y_max1=60,
@@ -104,6 +130,7 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             methods=[
                 PriorityMethod("dino", IdentityCalibration(matching_parts)),
                 MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
+                BudgetMethod("dino-aliked-budget", IdentityCalibration(matching_parts), {"flanks": 0.9, "bodies": 0.1}),
             ],
             matching_part_base="flanks",
             y_max1=60,
@@ -146,6 +173,22 @@ def restrict_similarity_by_B(similarity_priority: np.ndarray, similarity_matcher
     return similarity
 
 
+def restrict_similarity_per_encounter(similarity_priority: np.ndarray, similarity_matcher: np.ndarray, encounters: np.ndarray, B: int) -> np.ndarray:
+    # Keep the matcher score only for the B pairs of every query encounter with the highest priority.
+    # Rows are query images, encounters[i] is the encounter of query image i.
+    similarity = np.full_like(similarity_matcher, -np.inf)
+    rows_by_encounter = pd.Series(encounters).groupby(encounters).indices
+    for rows in rows_by_encounter.values():
+        # The matcher was computed only for some pairs, only these can be selected
+        row, column = np.nonzero(np.isfinite(similarity_matcher[rows]))
+        scores = similarity_priority[rows[row], column]
+        best = np.argsort(-scores, kind="stable")[:B]
+        rows_best = rows[row[best]]
+        columns_best = column[best]
+        similarity[rows_best, columns_best] = similarity_matcher[rows_best, columns_best]
+    return similarity
+
+
 def get_predictions(
     similarities: dict[str, Similarities],
     method: Method,
@@ -154,10 +197,19 @@ def get_predictions(
     B_max: int | None = None,
 ) -> dict[str, EncounterPredictions]:
     predictions = {}
+    predictions_merged = []
     for matching_part, similarity in similarities.items():
         similarity_used = method.get_similarity(similarity, B, B_max)
-        predictions[matching_part] = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, method.name, k_max)
-    predictions["merged"] = merge_data(list(predictions.values()), method.calibration)
+        prediction = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, method.name, k_max)
+        predictions[matching_part] = prediction
+
+        # Merged may spend a different budget on every part
+        B_merged = method.get_B_merged(matching_part, B)
+        if B_merged != B:
+            similarity_used = method.get_similarity(similarity, B_merged, B_max)
+            prediction = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, method.name, k_max)
+        predictions_merged.append(prediction)
+    predictions["merged"] = merge_data(predictions_merged, method.calibration)
     return predictions
 
 
