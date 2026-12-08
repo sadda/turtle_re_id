@@ -1,3 +1,4 @@
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import matplotlib.pyplot as plt
@@ -10,12 +11,50 @@ from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
 
 @dataclass
+class Similarities:
+    priority: np.ndarray
+    matcher: np.ndarray
+    query: WildlifeDataset
+    database: WildlifeDataset
+
+
+class Method(ABC):
+    # Selects which similarity is used, the calibration merges the matching parts
+    def __init__(self, name: str, calibration: Calibration) -> None:
+        self.name = name
+        self.calibration = calibration
+
+    def get_Bs(self, Bs: list[int]) -> list[int]:
+        return list(Bs)
+
+    @abstractmethod
+    def get_similarity(self, similarity: Similarities, B: int | None, B_max: int | None) -> np.ndarray:
+        raise NotImplementedError
+
+
+class PriorityMethod(Method):
+    def get_Bs(self, Bs: list[int]) -> list[int]:
+        # The priority does not use the matcher, so it is computed only for B=0
+        return [0]
+
+    def get_similarity(self, similarity: Similarities, B: int | None, B_max: int | None) -> np.ndarray:
+        return similarity.priority
+
+
+class MatcherMethod(Method):
+    # The matcher restricted to the top B priority pairs of every query image
+    def get_similarity(self, similarity: Similarities, B: int | None, B_max: int | None) -> np.ndarray:
+        if B >= B_max:
+            return similarity.matcher
+        return restrict_similarity_by_B(similarity.priority, similarity.matcher, B)
+
+
+@dataclass
 class DatasetSetup:
     dataset_true: WildlifeDataset
     name_priority: str
     name_matcher: str
-    calibration_priority: Calibration
-    calibration_matcher: Calibration
+    methods: list[Method]
     matching_part_base: str
     y_max1: int
     y_max2: int
@@ -32,8 +71,10 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="miew",
             name_matcher="miew-aliked",
-            calibration_priority=IdentityCalibration(matching_parts),
-            calibration_matcher=WeightedCalibration(matching_parts, {"heads": 1.25}),
+            methods=[
+                PriorityMethod("miew", IdentityCalibration(matching_parts)),
+                MatcherMethod("miew-aliked", WeightedCalibration(matching_parts, {"heads": 1.25})),
+            ],
             matching_part_base="heads",
             y_max1=150,
             y_max2=350,
@@ -44,8 +85,10 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="dino",
             name_matcher="dino-aliked",
-            calibration_priority=IdentityCalibration(matching_parts),
-            calibration_matcher=IdentityCalibration(matching_parts),
+            methods=[
+                PriorityMethod("dino", IdentityCalibration(matching_parts)),
+                MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
+            ],
             matching_part_base="heads",
             y_max1=60,
             y_max2=300,
@@ -57,22 +100,16 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="dino",
             name_matcher="dino-aliked",
-            calibration_priority=IdentityCalibration(matching_parts),
-            calibration_matcher=IdentityCalibration(matching_parts),
+            methods=[
+                PriorityMethod("dino", IdentityCalibration(matching_parts)),
+                MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
+            ],
             matching_part_base="flanks",
             y_max1=60,
             y_max2=300,
         )
     else:
         raise ValueError(f"Unknown dataset: {dataset_name}")
-
-
-@dataclass
-class Similarities:
-    priority: np.ndarray
-    matcher: np.ndarray
-    query: WildlifeDataset
-    database: WildlifeDataset
 
 
 def load_similarities(
@@ -110,23 +147,16 @@ def restrict_similarity_by_B(similarity_priority: np.ndarray, similarity_matcher
 
 def get_predictions(
     similarities: dict[str, Similarities],
-    name: str,
-    calibration: Calibration,
+    method: Method,
     k_max: int,
     B: int | None = None,
     B_max: int | None = None,
 ) -> dict[str, EncounterPredictions]:
-    # B=None uses the priority similarity, otherwise the matcher restricted to the top B priority pairs
     predictions = {}
     for matching_part, similarity in similarities.items():
-        if B is None:
-            similarity_used = similarity.priority
-        elif B >= B_max:
-            similarity_used = similarity.matcher
-        else:
-            similarity_used = restrict_similarity_by_B(similarity.priority, similarity.matcher, B)
-        predictions[matching_part] = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, name, k_max)
-    predictions["merged"] = merge_data(list(predictions.values()), calibration)
+        similarity_used = method.get_similarity(similarity, B, B_max)
+        predictions[matching_part] = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, method.name, k_max)
+    predictions["merged"] = merge_data(list(predictions.values()), method.calibration)
     return predictions
 
 
@@ -184,7 +214,12 @@ def plot_accuracy_B(accuracy, matching_parts, figsize=None, ylim=None, ylabel=No
         plt.subplot(1, len(matching_parts) + 1, i + 1)
         for name, row in accuracy.loc[matching_part].iterrows():
             linestyle = "-" if "-" in name else "--"
-            plt.plot(row.index, row.values, linestyle, color=colors[i], label=name)
+            row = row.dropna()
+            if len(row) == 1:
+                # Methods computed for one B only (such as the priority) do not depend on B
+                plt.axhline(row.iloc[0], linestyle=linestyle, color=colors[i], label=name)
+            else:
+                plt.plot(row.index, row.values, linestyle, color=colors[i], label=name)
         # plt.legend()
         plt.title(matching_part)
         plt.grid(alpha=0.7)
