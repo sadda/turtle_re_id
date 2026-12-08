@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from methods import BudgetMethod, MatcherMethod, Method, PriorityMethod, Similarities
+from pair_selectors import Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
 from animal_re_id.datasets import SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
@@ -13,7 +13,7 @@ class DatasetSetup:
     dataset_true: WildlifeDataset
     name_priority: str
     name_matcher: str
-    methods: list[Method]
+    selectors: list[Selector]
     matching_part_base: str
     y_max1: int
     y_max2: int
@@ -30,10 +30,12 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="miew",
             name_matcher="miew-aliked",
-            methods=[
-                PriorityMethod("miew", IdentityCalibration(matching_parts)),
-                MatcherMethod("miew-aliked", WeightedCalibration(matching_parts, {"heads": 1.25})),
-                BudgetMethod("miew-aliked-budget", WeightedCalibration(matching_parts, {"heads": 1.25}), {"heads": 0.7, "bodies": 0.1, "front flippers": 0.1, "hind flippers": 0.1}),
+            # Every part alone spends the whole budget, merged splits it among the parts by shares
+            selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
+            + [
+                SharesSelector("merged 85/5", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
+                SharesSelector("merged 70/10", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                SharesSelector("merged 25/25", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
             ],
             matching_part_base="heads",
             y_max1=150,
@@ -45,10 +47,12 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="dino",
             name_matcher="dino-aliked",
-            methods=[
-                PriorityMethod("dino", IdentityCalibration(matching_parts)),
-                MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
-                BudgetMethod("dino-aliked-budget", IdentityCalibration(matching_parts), {"heads": 0.7, "bodies": 0.1, "front flippers": 0.1, "hind flippers": 0.1}),
+            # Every part alone spends the whole budget, merged splits it among the parts by shares
+            selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
+            + [
+                SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
+                SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
             ],
             matching_part_base="heads",
             y_max1=60,
@@ -61,10 +65,12 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             dataset_true=dataset_true,
             name_priority="dino",
             name_matcher="dino-aliked",
-            methods=[
-                PriorityMethod("dino", IdentityCalibration(matching_parts)),
-                MatcherMethod("dino-aliked", IdentityCalibration(matching_parts)),
-                BudgetMethod("dino-aliked-budget", IdentityCalibration(matching_parts), {"flanks": 0.9, "bodies": 0.1}),
+            # Every part alone spends the whole budget, merged splits it among the parts by shares
+            selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
+            + [
+                SharesSelector("merged 90/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "flanks": 0.9}),
+                SharesSelector("merged 80/20", IdentityCalibration(matching_parts), {"bodies": 0.2, "flanks": 0.8}),
+                SharesSelector("merged 50/50", IdentityCalibration(matching_parts), {"bodies": 0.5, "flanks": 0.5}),
             ],
             matching_part_base="flanks",
             y_max1=60,

@@ -14,23 +14,22 @@ def get_accuracies(predictions: dict[str, EncounterPredictions], identities: dic
     return accuracies
 
 
-def get_matches(predictions: dict[str, EncounterPredictions], identities: dict[str, str], n_encounters: int, ks: list[int]) -> list[dict]:
+def get_matches(prediction: EncounterPredictions, identities: dict[str, str], n_encounters: int, ks: list[int]) -> list[dict]:
     # Number of correctly identified query encounters, accuracies are computed only after summing over splits
     matches = []
-    for matching_part, prediction in predictions.items():
-        for k in ks:
-            correct = prediction.compute_matches(k, identities)
-            matches.append({"matching_part": matching_part, "k": k, "correct": correct, "n_encounters": n_encounters})
+    for k in ks:
+        correct = prediction.compute_matches(k, identities)
+        matches.append({"k": k, "correct": correct, "n_encounters": n_encounters})
     return matches
 
 
-def get_accuracy_table(matches: pd.DataFrame, k: int, matching_parts: list[str]) -> pd.DataFrame:
+def get_accuracy_table(matches: pd.DataFrame, k: int, names: list[str]) -> pd.DataFrame:
     # Accuracy over all query encounters of all splits, every encounter has the same weight
     matches_k = matches[matches["k"] == k]
-    sums = matches_k.groupby(["B", "name", "matching_part"])[["correct", "n_encounters"]].sum()
+    sums = matches_k.groupby(["B", "name"])[["correct", "n_encounters"]].sum()
     accuracy = sums["correct"] / sums["n_encounters"]
-    table = accuracy.unstack("matching_part")
-    return table[matching_parts]
+    table = accuracy.unstack("name")
+    return table[names]
 
 
 def get_info(dataset, splitters):
