@@ -22,6 +22,10 @@ class Selector(ABC):
         self.name = name
         self.calibration = calibration
 
+    def fit(self, pairs: pd.DataFrame) -> None:
+        # pairs has columns matching_part, hit, priority and matcher, see get_calibration_pairs
+        pass
+
     @abstractmethod
     def select(self, similarities: dict[str, Similarities], B: int) -> dict[str, np.ndarray]:
         # Matcher similarity of the selected pairs for every used matching part, -inf for the other pairs
@@ -54,6 +58,52 @@ class SharesSelector(Selector):
         return selected
 
 
+class PooledSelector(Selector):
+    # The pairs of all matching parts compete for the budget, the pairs with the highest calibrated priority are selected
+    def __init__(self, name: str, calibration: Calibration, calibration_priority: Calibration) -> None:
+        super().__init__(name, calibration)
+        self.calibration_priority = calibration_priority
+
+    def fit(self, pairs: pd.DataFrame) -> None:
+        matching_parts = self.calibration_priority.matching_parts
+        scores = np.full((len(pairs), len(matching_parts)), -np.inf)
+        for column, matching_part in enumerate(matching_parts):
+            mask = (pairs["matching_part"] == matching_part).to_numpy()
+            scores[mask, column] = pairs.loc[mask, "priority"].to_numpy()
+        self.calibration_priority.fit(scores, pairs["hit"].to_numpy())
+
+    def select(self, similarities: dict[str, Similarities], B: int) -> dict[str, np.ndarray]:
+        # All pairs for which the matcher was computed, with their calibrated priority
+        candidates = []
+        for matching_part in self.calibration_priority.matching_parts:
+            similarity = similarities[matching_part]
+            rows, columns = np.nonzero(np.isfinite(similarity.matcher))
+            scores = self.calibration_priority.transform_part(matching_part, similarity.priority[rows, columns])
+            candidates_part = pd.DataFrame({
+                "matching_part": matching_part,
+                "encounter": similarity.query.metadata["encounter_id"].to_numpy()[rows],
+                "row": rows,
+                "column": columns,
+                "score": scores,
+            })
+            candidates.append(candidates_part)
+        candidates = pd.concat(candidates, ignore_index=True)
+
+        # The B best pairs of every query encounter
+        candidates = candidates.sort_values("score", ascending=False, kind="stable")
+        best = candidates.groupby("encounter").head(B)
+
+        selected = {}
+        for matching_part in self.calibration_priority.matching_parts:
+            similarity = similarities[matching_part]
+            best_part = best[best["matching_part"] == matching_part]
+            rows = best_part["row"].to_numpy()
+            columns = best_part["column"].to_numpy()
+            selected[matching_part] = np.full_like(similarity.matcher, -np.inf)
+            selected[matching_part][rows, columns] = similarity.matcher[rows, columns]
+        return selected
+
+
 def restrict_similarity_per_encounter(similarity_priority: np.ndarray, similarity_matcher: np.ndarray, encounters: np.ndarray, B: int) -> np.ndarray:
     # Keep the matcher score only for the B pairs of every query encounter with the highest priority.
     # Rows are query images, encounters[i] is the encounter of query image i.
@@ -78,3 +128,39 @@ def get_predictions(similarities: dict[str, Similarities], selector: Selector, k
         prediction = EncounterPredictions.classify(similarity_selected, similarity.query, similarity.database, matching_part, selector.name, k_max)
         predictions.append(prediction)
     return merge_data(predictions, selector.calibration)
+
+
+def get_shortlist_pairs(similarities: dict[str, Similarities]) -> pd.DataFrame:
+    # All pairs for which the matcher was computed
+    pairs = []
+    for matching_part, similarity in similarities.items():
+        rows, columns = np.nonzero(np.isfinite(similarity.matcher))
+        query = similarity.query.metadata.iloc[rows]
+        database = similarity.database.metadata.iloc[columns]
+        pairs_part = pd.DataFrame({
+            "matching_part": matching_part,
+            "image_id_query": query["image_id"].to_numpy(),
+            "image_id_database": database["image_id"].to_numpy(),
+            "hit": query["identity"].to_numpy() == database["identity"].to_numpy(),
+            "priority": similarity.priority[rows, columns],
+            "matcher": similarity.matcher[rows, columns],
+        })
+        pairs.append(pairs_part)
+    return pd.concat(pairs, ignore_index=True)
+
+
+def get_calibration_pairs(pairs_by_split: dict[str, pd.DataFrame], split_name: str, similarities: dict[str, Similarities]) -> pd.DataFrame:
+    # Pairs of other splits whose both images are in the database of this split, so no query of this split is used.
+    # For year splits, these are the pairs among the earlier years.
+    pairs = []
+    for split_name_other, pairs_other in pairs_by_split.items():
+        if split_name_other == split_name:
+            continue
+        for matching_part, similarity in similarities.items():
+            image_ids = similarity.database.metadata["image_id"]
+            mask1 = pairs_other["matching_part"] == matching_part
+            mask2 = pairs_other["image_id_query"].isin(image_ids)
+            mask3 = pairs_other["image_id_database"].isin(image_ids)
+            pairs.append(pairs_other[mask1 & mask2 & mask3])
+    pairs = pd.concat(pairs, ignore_index=True)
+    return pairs.drop_duplicates(["matching_part", "image_id_query", "image_id_database"])

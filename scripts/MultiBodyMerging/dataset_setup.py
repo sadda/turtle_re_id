@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 
-from pair_selectors import Selector, SharesSelector, Similarities
+from pair_selectors import PooledSelector, Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
 from animal_re_id.datasets import SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
-from animal_re_id.models import IdentityCalibration
+from animal_re_id.models import IdentityCalibration, IsotonicCalibration
 from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
 
@@ -36,6 +36,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
                 SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
                 SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
                 SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
+                PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
+                PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
             ],
             matching_part_base="heads",
             y_max1=150,
@@ -53,6 +55,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
                 SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
                 SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
                 SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
+                PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
+                PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
             ],
             matching_part_base="heads",
             y_max1=60,
@@ -71,6 +75,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
                 SharesSelector("merged 90/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "flanks": 0.9}),
                 SharesSelector("merged 80/20", IdentityCalibration(matching_parts), {"bodies": 0.2, "flanks": 0.8}),
                 SharesSelector("merged 50/50", IdentityCalibration(matching_parts), {"bodies": 0.5, "flanks": 0.5}),
+                PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
+                PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
             ],
             matching_part_base="flanks",
             y_max1=60,
