@@ -21,12 +21,3 @@ class Calibration(ABC):
 class IdentityCalibration(Calibration):
     def transform(self, scores: np.ndarray) -> np.ndarray:
         return scores
-
-
-class WeightedCalibration(Calibration):
-    def __init__(self, matching_parts: list[str], weights: dict[str, float]) -> None:
-        super().__init__(matching_parts)
-        self.weights = np.array([weights.get(matching_part, 1.0) for matching_part in self.matching_parts])
-
-    def transform(self, scores: np.ndarray) -> np.ndarray:
-        return scores * self.weights

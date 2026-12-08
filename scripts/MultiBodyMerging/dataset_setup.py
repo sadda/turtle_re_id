@@ -4,7 +4,7 @@ from pair_selectors import Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
 from animal_re_id.datasets import SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
-from animal_re_id.models import IdentityCalibration, WeightedCalibration
+from animal_re_id.models import IdentityCalibration
 from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
 
@@ -33,9 +33,9 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             # Every part alone spends the whole budget, merged splits it among the parts by shares
             selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
             + [
-                SharesSelector("merged 85/5", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
-                SharesSelector("merged 70/10", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
-                SharesSelector("merged 25/25", WeightedCalibration(matching_parts, {"heads": 1.25}), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
+                SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
+                SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
             ],
             matching_part_base="heads",
             y_max1=150,

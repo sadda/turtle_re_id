@@ -1,4 +1,4 @@
-from .calibration import Calibration, IdentityCalibration, WeightedCalibration
+from .calibration import Calibration, IdentityCalibration
 from .detector import run_detection_cached, turtle_detector
 from .pipelines import (
     Wildfusion_Similarity,
