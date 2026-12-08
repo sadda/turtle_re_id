@@ -5,6 +5,8 @@ import pandas as pd
 from wildlife_datasets.datasets import WildlifeDataset
 from wildlife_tools.inference import TopkClassifier
 
+from .calibration import Calibration, IdentityCalibration
+
 DEF_VALUES = [-np.inf, "", "", "", -1, -1]
 
 
@@ -234,7 +236,26 @@ def _merge_wildlife_datasets(datasets: list[WildlifeDataset]) -> WildlifeDataset
     return merged
 
 
-def merge_data(data: list[EncounterPredictions]) -> EncounterPredictions:
+def _get_candidates(data: list[EncounterPredictions], database_offsets: list[int], query_offsets: list[int]) -> pd.DataFrame:
+    candidates = []
+    for d, database_offset, query_offset in zip(data, database_offsets, query_offsets):
+        encounters = list(d.scores)
+        candidates_d = pd.DataFrame(
+            {
+                "encounter": np.repeat(encounters, d.k_max),
+                "identity": np.concatenate([d.predictions[encounter] for encounter in encounters]),
+                "matching_part": np.concatenate([d.matching_parts[encounter] for encounter in encounters]),
+                "matcher": np.concatenate([d.matchers[encounter] for encounter in encounters]),
+                "score": np.concatenate([d.scores[encounter] for encounter in encounters]),
+                "database_iloc": np.concatenate([d.database_iloc[encounter] for encounter in encounters]) + database_offset,
+                "query_iloc": np.concatenate([d.query_iloc[encounter] for encounter in encounters]) + query_offset,
+            }
+        )
+        candidates.append(candidates_d[np.isfinite(candidates_d["score"])])
+    return pd.concat(candidates, ignore_index=True)
+
+
+def merge_data(data: list[EncounterPredictions], calibration: Calibration | None = None) -> EncounterPredictions:
     k_max = data[0].k_max
     for d in data:
         if d.k_max != k_max:
@@ -260,47 +281,57 @@ def merge_data(data: list[EncounterPredictions]) -> EncounterPredictions:
         merged_database = _merge_wildlife_datasets([d.database for d in data])
         database_offsets = np.cumsum([0] + [len(d.database.metadata) for d in data])[:-1]
 
-    # Each instance already carries its own source label per encounter via .matching_parts/.matchers
-    # (set by classify()), so both are merged the same way as scores/predictions/etc below.
-    scores = [d.scores for d in data]
-    predictions = [d.predictions for d in data]
-    matching_parts = [d.matching_parts for d in data]
-    matchers = [d.matchers for d in data]
-    database_iloc = [_offset_iloc(d.database_iloc, database_offsets[i]) for i, d in enumerate(data)]
-    query_iloc = [_offset_iloc(d.query_iloc, query_offsets[i]) for i, d in enumerate(data)]
-    encounters = set().union(*scores)
+    # One row per candidate of every matching part
+    candidates = _get_candidates(data, database_offsets, query_offsets)
+    if calibration is None:
+        calibration = IdentityCalibration(list(pd.unique(candidates["matching_part"])))
+    unknown_parts = set(candidates["matching_part"]) - set(calibration.matching_parts)
+    if unknown_parts:
+        raise ValueError(f"Matching parts {sorted(unknown_parts)} are not in the calibration {calibration.matching_parts}")
 
-    # For each encounter, combine candidates from every source, then sort/dedupe/truncate to k_max
-    fields = [scores, predictions, matching_parts, matchers, database_iloc, query_iloc]
-    merged = [{} for _ in fields]
-    for encounter in encounters:
-        arrays = [np.concatenate([source.get(encounter, np.full(k_max, fill_value)) for source in field]) for field, fill_value in zip(fields, DEF_VALUES)]
+    # Keep the best candidate for each encounter, identity and matching part
+    candidates = candidates.sort_values("score", ascending=False, kind="stable")
+    candidates = candidates.drop_duplicates(["encounter", "identity", "matching_part"])
 
-        # Sort the values starting with highest scores
-        idx = np.argsort(arrays[0])[::-1]
-        arrays = [a[idx] for a in arrays]
+    # Score table with one row per (encounter, identity) and one column per matching part
+    score_table = candidates.pivot(index=["encounter", "identity"], columns="matching_part", values="score")
+    score_table = score_table.reindex(columns=calibration.matching_parts).fillna(-np.inf)
+    scores = score_table.to_numpy()
 
-        # Keep only unique predictions
-        _, idx = np.unique(arrays[1], return_index=True)
-        arrays = [a[idx] for a in arrays]
+    # Fuse the matching parts. Matcher and ilocs are taken from the part with the highest calibrated score.
+    scores_calibrated = calibration.transform(scores)
+    best_matching_part = np.array(calibration.matching_parts)[scores_calibrated.argmax(axis=1)]
+    fused = pd.DataFrame({"score": calibration.predict(scores), "matching_part": best_matching_part}, index=score_table.index)
+    fused = fused.reset_index()
+    fused = fused.merge(candidates.drop(columns="score"), on=["encounter", "identity", "matching_part"])
 
-        # Sort again by score, since np.unique reorders by value rather than by score
-        idx = np.argsort(arrays[0])[::-1]
-        arrays = [a[idx] for a in arrays]
+    # Keep the k_max best identities for each encounter
+    fused = fused.sort_values("score", ascending=False, kind="stable")
+    fused = fused.groupby("encounter").head(k_max)
 
-        # Extract the highest scores
-        for merged_field, array, fill_value in zip(merged, arrays, DEF_VALUES):
-            merged_field[encounter] = array_extend(array, k_max, fill_value)[:k_max]
-    scores_merged, predictions_merged, matching_parts_merged, matchers_merged, database_iloc_merged, query_iloc_merged = merged
+    # Split the rows by encounter: after a stable sort by encounter, each encounter is one contiguous block
+    fused = fused.sort_values("encounter", kind="stable")
+    encounters_fused, starts = np.unique(fused["encounter"].to_numpy(), return_index=True)
+    block_by_encounter = dict(zip(encounters_fused, np.split(np.arange(len(fused)), starts[1:])))
+
+    fields = ["scores", "predictions", "matching_parts", "matchers", "database_iloc", "query_iloc"]
+    columns = ["score", "identity", "matching_part", "matcher", "database_iloc", "query_iloc"]
+    merged = {field: {} for field in fields}
+    encounters = set().union(*[d.scores for d in data])
+    for field, column, fill_value in zip(fields, columns, DEF_VALUES):
+        values_all = fused[column].to_numpy()
+        for encounter in encounters:
+            block = block_by_encounter.get(encounter, [])
+            merged[field][encounter] = array_extend(values_all[block], k_max, fill_value)
 
     return EncounterPredictions(
         merged_query,
         merged_database,
-        scores_merged,
-        predictions_merged,
-        matching_parts_merged,
-        matchers_merged,
-        database_iloc_merged,
-        query_iloc_merged,
+        merged["scores"],
+        merged["predictions"],
+        merged["matching_parts"],
+        merged["matchers"],
+        merged["database_iloc"],
+        merged["query_iloc"],
         k_max,
     )
