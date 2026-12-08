@@ -1,5 +1,142 @@
+from dataclasses import dataclass
+
 import matplotlib.pyplot as plt
 import numpy as np
+from wildlife_datasets.datasets import WildlifeDataset
+
+from animal_re_id.datasets import SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
+from animal_re_id.models import Calibration, EncounterPredictions, IdentityCalibration, WeightedCalibration, merge_data
+from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
+
+
+@dataclass
+class DatasetSetup:
+    dataset_true: WildlifeDataset
+    name_priority: str
+    name_matcher: str
+    calibration_priority: Calibration
+    calibration_matcher: Calibration
+    matching_part_base: str
+    y_max1: int
+    y_max2: int
+
+
+def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str]) -> DatasetSetup:
+    if dataset_name == "TurtlewatchEgypt":
+        dataset_true = combine_datasets_twe_from_paths(paths, load_segmentation=False)
+        mask1 = dataset_true.metadata["identity"] != "unknown"
+        mask2 = ~dataset_true.metadata["identity"].isnull()
+        dataset_true = dataset_true.get_subset(mask1 & mask2)
+        dataset_true.metadata["year"] = dataset_true.metadata["path"].str[:4].astype(int)
+        return DatasetSetup(
+            dataset_true=dataset_true,
+            name_priority="miew",
+            name_matcher="miew-aliked",
+            calibration_priority=IdentityCalibration(matching_parts),
+            calibration_matcher=WeightedCalibration(matching_parts, {"heads": 1.25}),
+            matching_part_base="heads",
+            y_max1=150,
+            y_max2=350,
+        )
+    elif dataset_name == "SeaTurtleID2022":
+        dataset_true = SeaTurtleID2022.from_paths(paths).wildlife_dataset
+        return DatasetSetup(
+            dataset_true=dataset_true,
+            name_priority="dino",
+            name_matcher="dino-aliked",
+            calibration_priority=IdentityCalibration(matching_parts),
+            calibration_matcher=IdentityCalibration(matching_parts),
+            matching_part_base="heads",
+            y_max1=60,
+            y_max2=300,
+        )
+    elif dataset_name == "StripeSpotter":
+        dataset_true = StripeSpotter.from_paths(paths).wildlife_dataset
+        dataset_true = dataset_true.get_subset(range(int(len(dataset_true) / 2)))
+        return DatasetSetup(
+            dataset_true=dataset_true,
+            name_priority="dino",
+            name_matcher="dino-aliked",
+            calibration_priority=IdentityCalibration(matching_parts),
+            calibration_matcher=IdentityCalibration(matching_parts),
+            matching_part_base="flanks",
+            y_max1=60,
+            y_max2=300,
+        )
+    else:
+        raise ValueError(f"Unknown dataset: {dataset_name}")
+
+
+@dataclass
+class Similarities:
+    priority: np.ndarray
+    matcher: np.ndarray
+    query: WildlifeDataset
+    database: WildlifeDataset
+
+
+def load_similarities(
+    run_specs: list[SimilarityRunSpec],
+    cache: SimilarityCache,
+    setup: DatasetSetup,
+    policy_key: bool | None,
+    split_name: str,
+    matching_part: str,
+) -> Similarities:
+    run_specs_by_key = {(rs.pipeline_spec.name, rs.ignore_policy.cache_key, rs.splitter.get_split_name(), rs.matching_part): rs for rs in run_specs}
+    saved_vars_priority = run_specs_by_key[(setup.name_priority, policy_key, split_name, matching_part)].load(cache)
+    saved_vars_matcher = run_specs_by_key[(setup.name_matcher, policy_key, split_name, matching_part)].load(cache)
+    return Similarities(
+        priority=saved_vars_priority["similarity"],
+        matcher=saved_vars_matcher["similarity"],
+        query=saved_vars_matcher["query"],
+        database=saved_vars_matcher["database"],
+    )
+
+
+def restrict_similarity_by_B(similarity_priority: np.ndarray, similarity_matcher: np.ndarray, B: int) -> np.ndarray:
+    n_rows, n_cols = similarity_priority.shape
+    B = min(B, n_cols)
+    top_idx = np.argpartition(-similarity_priority, B - 1, axis=1)[:, :B]
+
+    mask = np.ones_like(similarity_matcher, dtype=bool)
+    rows = np.arange(n_rows)[:, None]
+    mask[rows, top_idx] = False
+
+    similarity = similarity_matcher.copy()
+    similarity[mask] = -np.inf
+    return similarity
+
+
+def get_predictions(
+    similarities: dict[str, Similarities],
+    name: str,
+    calibration: Calibration,
+    k_max: int,
+    B: int | None = None,
+    B_max: int | None = None,
+) -> dict[str, EncounterPredictions]:
+    # B=None uses the priority similarity, otherwise the matcher restricted to the top B priority pairs
+    predictions = {}
+    for matching_part, similarity in similarities.items():
+        if B is None:
+            similarity_used = similarity.priority
+        elif B >= B_max:
+            similarity_used = similarity.matcher
+        else:
+            similarity_used = restrict_similarity_by_B(similarity.priority, similarity.matcher, B)
+        predictions[matching_part] = EncounterPredictions.classify(similarity_used, similarity.query, similarity.database, matching_part, name, k_max)
+    predictions["merged"] = merge_data(list(predictions.values()), calibration)
+    return predictions
+
+
+def get_accuracies(predictions: dict[str, EncounterPredictions], identities: dict[str, str], n_encounters: int, ks: list[int]) -> list[dict]:
+    accuracies = []
+    for matching_part, prediction in predictions.items():
+        for k in ks:
+            accuracy = prediction.compute_matches(k, identities) / n_encounters
+            accuracies.append({"matching_part": matching_part, "k": k, "accuracy": accuracy})
+    return accuracies
 
 
 def get_info(dataset, splitters):

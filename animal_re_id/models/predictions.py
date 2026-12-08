@@ -1,13 +1,24 @@
 from copy import deepcopy
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 from wildlife_datasets.datasets import WildlifeDataset
-from wildlife_tools.inference import TopkClassifier
 
 from .calibration import Calibration, IdentityCalibration
 
 DEF_VALUES = [-np.inf, "", "", "", -1, -1]
+
+
+@dataclass
+class IdentityScores:
+    matching_part: str
+    matcher: str
+    encounters: np.ndarray
+    identities: np.ndarray
+    scores: np.ndarray
+    database_iloc: np.ndarray
+    query_iloc: np.ndarray
 
 
 class EncounterPredictions:
@@ -22,9 +33,11 @@ class EncounterPredictions:
         database_iloc: dict,
         query_iloc: dict,
         k_max: int,
+        identity_scores: IdentityScores | None = None,
     ) -> None:
         self.query = query
         self.database = database
+        self.identity_scores = identity_scores
         self.scores = scores
         self.predictions = predictions
         self.database_iloc = database_iloc
@@ -48,9 +61,10 @@ class EncounterPredictions:
         identity_col: str = "identity",
     ) -> "EncounterPredictions":
         encounter_groups = query.metadata.groupby(encounter_col).indices
-        encounter_ids = list(encounter_groups.keys())
+        encounters = np.array(list(encounter_groups.keys()))
         identities_database = database.metadata[identity_col].to_numpy()
 
+        # Best similarity of every encounter to every database image, and the query image that produced it
         similarity_by_encounter, query_iloc_by_encounter = [], []
         for row_idx in encounter_groups.values():
             sub = similarity[row_idx]
@@ -60,16 +74,38 @@ class EncounterPredictions:
         similarity_by_encounter = np.vstack(similarity_by_encounter)
         query_iloc_by_encounter = np.vstack(query_iloc_by_encounter)
 
+        # Scores were ranked in float32 before, keep the same precision
+        similarity_by_encounter = similarity_by_encounter.astype(np.float32).astype(np.float64)
+
+        # Best database image of every identity
+        identities, identity_index = np.unique(identities_database, return_inverse=True)
+        columns_sorted = np.argsort(identity_index, kind="stable")
+        columns_by_identity = np.split(columns_sorted, np.cumsum(np.bincount(identity_index))[:-1])
+        rows = np.arange(len(encounters))
+        scores = np.empty((len(encounters), len(identities)))
+        database_iloc = np.empty((len(encounters), len(identities)), dtype=int)
+        for i, columns in enumerate(columns_by_identity):
+            best = columns[similarity_by_encounter[:, columns].argmax(axis=1)]
+            scores[:, i] = similarity_by_encounter[rows, best]
+            database_iloc[:, i] = best
+        query_iloc = query_iloc_by_encounter[rows[:, None], database_iloc]
+
+        identity_scores = IdentityScores(matching_part, matcher, encounters, identities, scores, database_iloc, query_iloc)
         if k_max is None:
-            k_max = len(database)
-        classifier = TopkClassifier(identities_database, k=k_max, return_all=True)
-        predictions, scores, database_iloc = classifier(similarity_by_encounter)
-        scores = scores.astype(np.float64)
-        scores_dict = dict(zip(encounter_ids, scores))
-        predictions_dict = dict(zip(encounter_ids, predictions))
-        database_iloc_dict = dict(zip(encounter_ids, database_iloc))
-        query_iloc_dict = {encounter_id: query_iloc_by_encounter[i][database_iloc[i]] for i, encounter_id in enumerate(encounter_ids)}
-        return cls(query, database, scores_dict, predictions_dict, matching_part, matcher, database_iloc_dict, query_iloc_dict, k_max)
+            k_max = len(identities)
+        top = _get_top_k_columns(scores, k_max)
+        return cls(
+            query,
+            database,
+            _take_top_k(scores, top, encounters, scores, -np.inf),
+            _take_top_k(np.broadcast_to(identities, scores.shape), top, encounters, scores, ""),
+            _take_top_k(np.full(scores.shape, matching_part), top, encounters, scores, ""),
+            _take_top_k(np.full(scores.shape, matcher), top, encounters, scores, ""),
+            _take_top_k(database_iloc, top, encounters, scores, -1),
+            _take_top_k(query_iloc, top, encounters, scores, -1),
+            k_max,
+            identity_scores,
+        )
 
     def _extend_data(self, k_max: int) -> None:
         data = [self.scores, self.predictions, self.matching_parts, self.matchers, self.database_iloc, self.query_iloc]
@@ -219,12 +255,6 @@ def array_extend(x: np.ndarray, n: int, fill_value: float | int | str) -> np.nda
     return x
 
 
-def _offset_iloc(iloc_dict: dict, offset: int) -> dict:
-    if offset == 0:
-        return iloc_dict
-    return {encounter: np.where(value == -1, -1, value + offset) for encounter, value in iloc_dict.items()}
-
-
 def _merge_wildlife_datasets(datasets: list[WildlifeDataset]) -> WildlifeDataset:
     first = datasets[0]
     for dataset in datasets:
@@ -236,23 +266,28 @@ def _merge_wildlife_datasets(datasets: list[WildlifeDataset]) -> WildlifeDataset
     return merged
 
 
-def _get_candidates(data: list[EncounterPredictions], database_offsets: list[int], query_offsets: list[int]) -> pd.DataFrame:
-    candidates = []
-    for d, database_offset, query_offset in zip(data, database_offsets, query_offsets):
-        encounters = list(d.scores)
-        candidates_d = pd.DataFrame(
-            {
-                "encounter": np.repeat(encounters, d.k_max),
-                "identity": np.concatenate([d.predictions[encounter] for encounter in encounters]),
-                "matching_part": np.concatenate([d.matching_parts[encounter] for encounter in encounters]),
-                "matcher": np.concatenate([d.matchers[encounter] for encounter in encounters]),
-                "score": np.concatenate([d.scores[encounter] for encounter in encounters]),
-                "database_iloc": np.concatenate([d.database_iloc[encounter] for encounter in encounters]) + database_offset,
-                "query_iloc": np.concatenate([d.query_iloc[encounter] for encounter in encounters]) + query_offset,
-            }
-        )
-        candidates.append(candidates_d[np.isfinite(candidates_d["score"])])
-    return pd.concat(candidates, ignore_index=True)
+def _get_top_k_columns(scores: np.ndarray, k_max: int) -> np.ndarray:
+    return np.argsort(-scores, axis=1, kind="stable")[:, :k_max]
+
+
+def _take_top_k(matrix: np.ndarray, top: np.ndarray, encounters: np.ndarray, scores: np.ndarray, fill_value: float | int | str) -> dict:
+    # Identities with -inf score were never matched, they are not predictions
+    values = np.take_along_axis(matrix, top, axis=1)
+    matched = np.isfinite(np.take_along_axis(scores, top, axis=1))
+    values = np.where(matched, values, fill_value)
+    return dict(zip(encounters, values))
+
+
+def _align(matrix: np.ndarray, identity_scores: IdentityScores, encounters: np.ndarray, identities: np.ndarray, fill_value: float) -> np.ndarray:
+    aligned = np.full((len(encounters), len(identities)), fill_value, dtype=matrix.dtype)
+    rows = np.searchsorted(encounters, identity_scores.encounters)
+    columns = np.searchsorted(identities, identity_scores.identities)
+    aligned[rows[:, None], columns[None, :]] = matrix
+    return aligned
+
+
+def _add_offset(iloc: np.ndarray, offset: int) -> np.ndarray:
+    return np.where(iloc == -1, -1, iloc + offset)
 
 
 def merge_data(data: list[EncounterPredictions], calibration: Calibration | None = None) -> EncounterPredictions:
@@ -260,6 +295,8 @@ def merge_data(data: list[EncounterPredictions], calibration: Calibration | None
     for d in data:
         if d.k_max != k_max:
             raise ValueError(f"All EncounterPredictions must already be padded/truncated to k_max={k_max}, got {d.k_max}")
+        if d.identity_scores is None:
+            raise ValueError("Only EncounterPredictions created by classify can be merged")
 
     # Different matching_parts use disjoint row subsets of the underlying dataset (see
     # MatchingDataset.for_matching_part), so query/database - and the iloc positions recorded
@@ -281,57 +318,45 @@ def merge_data(data: list[EncounterPredictions], calibration: Calibration | None
         merged_database = _merge_wildlife_datasets([d.database for d in data])
         database_offsets = np.cumsum([0] + [len(d.database.metadata) for d in data])[:-1]
 
-    # One row per candidate of every matching part
-    candidates = _get_candidates(data, database_offsets, query_offsets)
+    # The columns of the calibration are the matching parts of data in the same order
+    matching_parts = np.array([d.identity_scores.matching_part for d in data])
+    matchers = np.array([d.identity_scores.matcher for d in data])
     if calibration is None:
-        calibration = IdentityCalibration(list(pd.unique(candidates["matching_part"])))
-    unknown_parts = set(candidates["matching_part"]) - set(calibration.matching_parts)
-    if unknown_parts:
-        raise ValueError(f"Matching parts {sorted(unknown_parts)} are not in the calibration {calibration.matching_parts}")
+        calibration = IdentityCalibration(list(matching_parts))
+    if list(matching_parts) != calibration.matching_parts:
+        raise ValueError(f"Matching parts of data {list(matching_parts)} differ from the calibration {calibration.matching_parts}")
 
-    # Keep the best candidate for each encounter, identity and matching part
-    candidates = candidates.sort_values("score", ascending=False, kind="stable")
-    candidates = candidates.drop_duplicates(["encounter", "identity", "matching_part"])
+    # Stack the (encounter x identity) matrices of all parts into (encounter x identity x part)
+    encounters = np.unique(np.concatenate([d.identity_scores.encounters for d in data]))
+    identities = np.unique(np.concatenate([d.identity_scores.identities for d in data]))
+    scores, database_iloc, query_iloc = [], [], []
+    for d, database_offset, query_offset in zip(data, database_offsets, query_offsets):
+        s = d.identity_scores
+        scores.append(_align(s.scores, s, encounters, identities, -np.inf))
+        database_iloc.append(_add_offset(_align(s.database_iloc, s, encounters, identities, -1), database_offset))
+        query_iloc.append(_add_offset(_align(s.query_iloc, s, encounters, identities, -1), query_offset))
+    scores = np.stack(scores, axis=-1)
+    database_iloc = np.stack(database_iloc, axis=-1)
+    query_iloc = np.stack(query_iloc, axis=-1)
 
-    # Score table with one row per (encounter, identity) and one column per matching part
-    score_table = candidates.pivot(index=["encounter", "identity"], columns="matching_part", values="score")
-    score_table = score_table.reindex(columns=calibration.matching_parts).fillna(-np.inf)
-    scores = score_table.to_numpy()
+    # Fuse the parts. Labels and ilocs are taken from the part with the highest calibrated score.
+    n_encounters, n_identities, n_parts = scores.shape
+    scores_flat = scores.reshape(-1, n_parts)
+    fused = calibration.predict(scores_flat).reshape(n_encounters, n_identities)
+    best_part = calibration.transform(scores_flat).argmax(axis=1).reshape(n_encounters, n_identities, 1)
+    best_database_iloc = np.take_along_axis(database_iloc, best_part, axis=-1)[..., 0]
+    best_query_iloc = np.take_along_axis(query_iloc, best_part, axis=-1)[..., 0]
+    best_part = best_part[..., 0]
 
-    # Fuse the matching parts. Matcher and ilocs are taken from the part with the highest calibrated score.
-    scores_calibrated = calibration.transform(scores)
-    best_matching_part = np.array(calibration.matching_parts)[scores_calibrated.argmax(axis=1)]
-    fused = pd.DataFrame({"score": calibration.predict(scores), "matching_part": best_matching_part}, index=score_table.index)
-    fused = fused.reset_index()
-    fused = fused.merge(candidates.drop(columns="score"), on=["encounter", "identity", "matching_part"])
-
-    # Keep the k_max best identities for each encounter
-    fused = fused.sort_values("score", ascending=False, kind="stable")
-    fused = fused.groupby("encounter").head(k_max)
-
-    # Split the rows by encounter: after a stable sort by encounter, each encounter is one contiguous block
-    fused = fused.sort_values("encounter", kind="stable")
-    encounters_fused, starts = np.unique(fused["encounter"].to_numpy(), return_index=True)
-    block_by_encounter = dict(zip(encounters_fused, np.split(np.arange(len(fused)), starts[1:])))
-
-    fields = ["scores", "predictions", "matching_parts", "matchers", "database_iloc", "query_iloc"]
-    columns = ["score", "identity", "matching_part", "matcher", "database_iloc", "query_iloc"]
-    merged = {field: {} for field in fields}
-    encounters = set().union(*[d.scores for d in data])
-    for field, column, fill_value in zip(fields, columns, DEF_VALUES):
-        values_all = fused[column].to_numpy()
-        for encounter in encounters:
-            block = block_by_encounter.get(encounter, [])
-            merged[field][encounter] = array_extend(values_all[block], k_max, fill_value)
-
+    top = _get_top_k_columns(fused, k_max)
     return EncounterPredictions(
         merged_query,
         merged_database,
-        merged["scores"],
-        merged["predictions"],
-        merged["matching_parts"],
-        merged["matchers"],
-        merged["database_iloc"],
-        merged["query_iloc"],
+        _take_top_k(fused, top, encounters, fused, -np.inf),
+        _take_top_k(np.broadcast_to(identities, fused.shape), top, encounters, fused, ""),
+        _take_top_k(matching_parts[best_part], top, encounters, fused, ""),
+        _take_top_k(matchers[best_part], top, encounters, fused, ""),
+        _take_top_k(best_database_iloc, top, encounters, fused, -1),
+        _take_top_k(best_query_iloc, top, encounters, fused, -1),
         k_max,
     )
