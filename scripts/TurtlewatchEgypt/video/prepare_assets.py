@@ -83,32 +83,37 @@ def match_part(dataset: WildlifeDataset, pipeline, matcher: MatchLightGlue, labe
     return out
 
 
-model = turtle_detector()
-detections = {key: save_photo(path, key, model) for key, path in photos.items()}
+def main() -> None:
+    model = turtle_detector()
+    detections = {key: save_photo(path, key, model) for key, path in photos.items()}
 
-rows = []
-for key, dets in detections.items():
-    for i, det in enumerate(dets):
-        rows.append(
-            {
-                "image_id": f"{key}_{i}",
-                "identity": "kiki",
-                "path": f"photo_{key}.jpg",
-                "key": key,
-                "label": det["label"],
-                "bbox": det["bbox"],
-            }
-        )
-df = pd.DataFrame(rows)
-dataset = WildlifeDataset(root=root_assets, df=df, view="bbox")
+    rows = []
+    for key, dets in detections.items():
+        for i, det in enumerate(dets):
+            rows.append(
+                {
+                    "image_id": f"{key}_{i}",
+                    "identity": "kiki",
+                    "path": f"photo_{key}.jpg",
+                    "key": key,
+                    "label": det["label"],
+                    "bbox": det["bbox"],
+                }
+            )
+    df = pd.DataFrame(rows)
+    dataset = WildlifeDataset(root=root_assets, df=df, view="bbox")
 
-pipeline = get_pipeline_aliked(device=device)
-matcher = MatchLightGlue(features="aliked", collector=CollectAll(), init_threshold=init_threshold)
-matches = [match_part(dataset, pipeline, matcher, labels, part) for part, labels in parts.items()]
+    pipeline = get_pipeline_aliked(device=device)
+    matcher = MatchLightGlue(features="aliked", collector=CollectAll(), init_threshold=init_threshold)
+    matches = [match_part(dataset, pipeline, matcher, labels, part) for part, labels in parts.items()]
 
-assets = {"photos": {key: f"photo_{key}.jpg" for key in photos}, "detections": detections, "matches": matches}
-with open(f"{root_assets}/assets.json", "w") as file:
-    json.dump(assets, file, indent=1)
+    assets = {"photos": {key: f"photo_{key}.jpg" for key in photos}, "detections": detections, "matches": matches}
+    with open(f"{root_assets}/assets.json", "w") as file:
+        json.dump(assets, file, indent=1)
 
-for m in matches:
-    print(m["part"], m["label1"], m["label2"], m["n_matches"])
+    for m in matches:
+        print(m["part"], m["label1"], m["label2"], m["n_matches"])
+
+
+if __name__ == "__main__":
+    main()
