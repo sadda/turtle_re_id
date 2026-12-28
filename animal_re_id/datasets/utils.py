@@ -11,7 +11,7 @@ def add_date_exif(dataset: WildlifeDataset, i: int, file_name: str) -> None:
     date = datetime.fromisoformat(dataset.df.loc[i, "date"])
     date = date.strftime("%Y:%m:%d %H:%M:%S")
 
-    img = dataset[i]
+    img = dataset[i].image
     exif = img.getexif()
 
     for tag in [306, 36867, 36868]:

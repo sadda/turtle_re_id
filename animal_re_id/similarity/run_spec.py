@@ -15,13 +15,13 @@ class SimilarityRunSpec:
     ignore_policy: IgnorePairsPolicy
     splitter: Splitter
     matching_part: str
-    img_load: str
+    view: str | None
 
     def key_parts(self) -> list[Any]:
         return [
             self.pipeline_spec.name,
             self.pipeline_spec.B,
-            self.img_load,
+            self.view,
             self.matching_part,
             self.ignore_policy.cache_key,
             self.splitter.get_split_name(),

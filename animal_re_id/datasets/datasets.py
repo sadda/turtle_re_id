@@ -129,7 +129,7 @@ MERGED_FLIPPER_PARTS = _build_matching_parts(["front flipper"], ["hind flipper"]
 
 
 def _load_segmented(loader: Callable[..., wd_datasets.WildlifeDataset], *args: Any, dataset_kwargs: dict | None = None) -> wd_datasets.WildlifeDataset:
-    kwargs = {"img_load": "bbox", "load_label": True, **(dataset_kwargs or {}), "load_segmentation": True}
+    kwargs = {"view": "bbox", **(dataset_kwargs or {}), "load_segmentation": True}
     return loader(*args, **kwargs)
 
 
@@ -239,8 +239,7 @@ class TurtlewatchEgypt_New(MatchingDataset):
 class SeaTurtleID2022(MatchingDataset):
     def __init__(self, root: str, dataset_kwargs: dict | None = None) -> None:
         dataset_kwargs = dict(dataset_kwargs or {})
-        img_load = dataset_kwargs.pop("img_load", "bbox")
-        load_label = dataset_kwargs.pop("load_label", True)
+        view = dataset_kwargs.pop("view", "bbox")
 
         metadata_h = wd_datasets.SeaTurtleID2022(root, category_name="head").metadata
         metadata_f = wd_datasets.SeaTurtleID2022(root, category_name="flipper").metadata
@@ -262,7 +261,7 @@ class SeaTurtleID2022(MatchingDataset):
         metadata["year"] = dates.apply(lambda x: x.year)
         metadata["encounter_id"] = metadata["identity"] + "_" + metadata["date"]
 
-        wildlife_dataset = wd_datasets.SeaTurtleID2022(root, df=metadata, img_load=img_load, load_label=load_label)
+        wildlife_dataset = wd_datasets.SeaTurtleID2022(root, df=metadata, view=view)
         super().__init__(wildlife_dataset, MERGED_FLIPPER_PARTS)
 
     @classmethod
@@ -281,7 +280,7 @@ class TurtlewatchEgypt_Master(MatchingDataset):
         score_min: float = SCORE_MIN,
     ) -> None:
         dataset_kwargs = dict(dataset_kwargs or {})
-        load_label = dataset_kwargs.pop("load_label", True)
+        view = dataset_kwargs.pop("view", None)
 
         metadata_h = wd_datasets.TurtlewatchEgypt_Master(root_heads, file_name=file_name, load_segmentation=True, **dataset_kwargs).metadata
         metadata_f = wd_datasets.TurtlewatchEgypt_Master(root_flippers_front, file_name=file_name, **dataset_kwargs).metadata
@@ -306,7 +305,7 @@ class TurtlewatchEgypt_Master(MatchingDataset):
         wildlife_dataset = wd_datasets.TurtlewatchEgypt_Master(
             root=None,
             df=metadata,
-            load_label=load_label,
+            view=view,
             file_name=file_name,
             **dataset_kwargs,
         )
@@ -339,7 +338,6 @@ class TurtlewatchEgypt_Combined(MatchingDataset):
         dataset_kwargs = dict(dataset_kwargs or {})
         subset_kwargs = dict(subset_kwargs or {})
 
-        load_label = dataset_kwargs.pop("load_label", True)
         score_min = subset_kwargs.pop("score_min", SCORE_MIN)
 
         matching_dataset1 = TurtlewatchEgypt_New(
@@ -359,7 +357,6 @@ class TurtlewatchEgypt_Combined(MatchingDataset):
         )
         wildlife_dataset = combine_datasets(
             [matching_dataset1.wildlife_dataset, matching_dataset2.wildlife_dataset],
-            load_label=load_label,
             **dataset_kwargs,
         )
         matching_parts = combine_matching_parts(matching_dataset1.matching_parts, matching_dataset2.matching_parts)
@@ -386,9 +383,6 @@ class StripeSpotter(MatchingDataset):
             "flanks": {"labels": ["flank"], "cols_unequal": []},
         }
 
-        dataset_kwargs = dict(dataset_kwargs or {})
-        load_label = dataset_kwargs.pop("load_label", True)
-
         metadata_flanks = wd_datasets.StripeSpotter(root).metadata
         metadata_flanks["encounter_id"] = range(len(metadata_flanks))
         metadata_flanks["year"] = 2011
@@ -398,7 +392,7 @@ class StripeSpotter(MatchingDataset):
         metadata_bodies["bbox"] = None
 
         metadata = pd.concat((metadata_flanks, metadata_bodies))
-        wildlife_dataset = wd_datasets.WildlifeDataset(root, df=metadata, img_load="bbox", load_label=load_label)
+        wildlife_dataset = wd_datasets.WildlifeDataset(root, df=metadata, view="bbox")
 
         super().__init__(wildlife_dataset, matching_parts)
 

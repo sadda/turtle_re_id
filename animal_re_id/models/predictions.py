@@ -258,8 +258,8 @@ def array_extend(x: np.ndarray, n: int, fill_value: float | int | str) -> np.nda
 def _merge_wildlife_datasets(datasets: list[WildlifeDataset]) -> WildlifeDataset:
     first = datasets[0]
     for dataset in datasets:
-        if dataset.root != first.root or dataset.img_load != first.img_load:
-            raise ValueError("All EncounterPredictions must share the same dataset root and img_load to be merged")
+        if dataset.root != first.root or dataset.view != first.view:
+            raise ValueError("All EncounterPredictions must share the same dataset root and view to be merged")
 
     merged = deepcopy(first)
     merged.df = pd.concat([dataset.metadata for dataset in datasets], ignore_index=True)

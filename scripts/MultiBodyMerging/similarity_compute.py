@@ -19,7 +19,7 @@ local_path = "config/paths.json"
 paths = load_paths(dataset_name, local_path=local_path)
 config = get_similarity_dataset_config(dataset_name, B=B)
 
-matching_dataset = get_matching_dataset(dataset_name, paths, img_load=config.img_load)
+matching_dataset = get_matching_dataset(dataset_name, paths, view=config.view)
 
 root_features = resolve_path(paths["root_features"])
 root_similarity = resolve_path(paths["root_similarity"])
@@ -27,7 +27,7 @@ cache = SimilarityCache(root_similarity)
 run_specs = config.run_specs()
 
 for matching_part in config.matching_parts:
-    cache_prefix = f"{root_features}/{matching_part}_{config.img_load}"
+    cache_prefix = f"{root_features}/{matching_part}_{config.view}"
 
     grid = SimilarityGrid(
         matching_dataset=matching_dataset.for_matching_part(matching_part),

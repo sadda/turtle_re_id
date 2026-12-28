@@ -39,7 +39,7 @@ class SimilarityJob:
             database=database,
             name=pipeline_spec.name,
             B=pipeline_spec.B,
-            img_load=self.run_spec.img_load,
+            view=self.run_spec.view,
             matching_part=matching_part,
             match_opposite_sides=ignore_policy.cache_key,
             split_year=self.split.name,

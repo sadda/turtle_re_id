@@ -3,6 +3,7 @@ from typing import Any
 import numpy as np
 import pytest
 from numpy.typing import NDArray
+from wildlife_datasets.datasets import WildlifeDataset
 
 import animal_re_id.similarity.pipeline_spec as pipeline_spec_module
 from animal_re_id.similarity.pipeline_spec import SinglePipelineSpec, WildfusionPipelineSpec
@@ -50,44 +51,48 @@ class TestSinglePipelineSpec:
         spec.build(device="cuda", cache_prefix="prefix")
         assert received == {"device": "cuda", "cache_prefix": "prefix"}
 
-    def test_compute_no_mask_capability_returns_similarity_unchanged(self) -> None:
+    def test_compute_no_mask_capability_returns_similarity_unchanged(self, simple_wildlife_dataset: WildlifeDataset) -> None:
         similarity = np.array([[1.0, 2.0], [3.0, 4.0]])
         spec = SinglePipelineSpec("dino", pipeline_fun=lambda **kw: FakeSimilarityPipeline(similarity))
         spec.build(device="cpu", cache_prefix=None)
 
-        result = spec.compute("query", "database", pair_selector=FakePairSelectorNoMask())
+        result = spec.compute(simple_wildlife_dataset, simple_wildlife_dataset, pair_selector=FakePairSelectorNoMask())
         assert np.array_equal(result, similarity)
 
-    def test_compute_excludes_only_mask_true_entries(self) -> None:
+    def test_compute_excludes_only_mask_true_entries(self, simple_wildlife_dataset: WildlifeDataset) -> None:
         similarity = np.array([[1.0, 2.0], [3.0, 4.0]])
         spec = SinglePipelineSpec("dino", pipeline_fun=lambda **kw: FakeSimilarityPipeline(similarity))
         spec.build(device="cpu", cache_prefix=None)
         ignore_mask = np.array([[True, False], [False, False]])
         pair_selector = FakePairSelectorWithMask(ignore_mask)
 
-        result = spec.compute("query", "database", pair_selector=pair_selector)
+        result = spec.compute(simple_wildlife_dataset, simple_wildlife_dataset, pair_selector=pair_selector)
         assert result[0, 0] == -np.inf
         assert result[0, 1] == 2.0
         assert result[1, 0] == 3.0
         assert result[1, 1] == 4.0
-        assert pair_selector.calls == [("query", "database")]
+        assert pair_selector.calls == [(simple_wildlife_dataset, simple_wildlife_dataset)]
 
-    def test_compute_all_false_mask_returns_similarity_unchanged(self) -> None:
+    def test_compute_all_false_mask_returns_similarity_unchanged(self, simple_wildlife_dataset: WildlifeDataset) -> None:
         similarity = np.array([[1.0, 2.0], [3.0, 4.0]])
         spec = SinglePipelineSpec("dino", pipeline_fun=lambda **kw: FakeSimilarityPipeline(similarity))
         spec.build(device="cpu", cache_prefix=None)
         ignore_mask = np.zeros((2, 2), dtype=bool)
         pair_selector = FakePairSelectorWithMask(ignore_mask)
 
-        result = spec.compute("query", "database", pair_selector=pair_selector)
+        result = spec.compute(simple_wildlife_dataset, simple_wildlife_dataset, pair_selector=pair_selector)
         assert np.array_equal(result, similarity)
 
-    def test_compute_passes_query_and_database_through(self) -> None:
+    def test_compute_wraps_query_and_database(self, simple_wildlife_dataset: WildlifeDataset) -> None:
         pipeline = FakeSimilarityPipeline(np.array([[1.0]]))
         spec = SinglePipelineSpec("dino", pipeline_fun=lambda **kw: pipeline)
         spec.build(device="cpu", cache_prefix=None)
-        spec.compute("the_query", "the_database", pair_selector=FakePairSelectorNoMask())
-        assert pipeline.calls == [("the_query", "the_database")]
+        query = simple_wildlife_dataset.get_subset([0, 1])
+        database = simple_wildlife_dataset.get_subset([2, 3])
+        spec.compute(query, database, pair_selector=FakePairSelectorNoMask())
+        query_image, database_image = pipeline.calls[0]
+        assert query_image.dataset is query
+        assert database_image.dataset is database
 
     def test_name_and_B_are_stored(self) -> None:
         spec = SinglePipelineSpec("dino", pipeline_fun=lambda **kw: None, B=7)

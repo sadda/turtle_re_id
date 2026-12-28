@@ -3,6 +3,7 @@ from pathlib import Path
 import pandas as pd
 from PIL import Image
 from PIL.Image import Image as PILImage
+from wildlife_datasets.datasets import DatasetImage
 
 from animal_re_id.datasets.datasets import MatchingDataset
 from animal_re_id.datasets.utils import add_date_exif
@@ -59,8 +60,8 @@ class FakeImageDataset:
         self.df = df
         self._image = image
 
-    def __getitem__(self, i: int) -> PILImage:
-        return self._image
+    def __getitem__(self, i: int) -> DatasetImage:
+        return DatasetImage(self._image, None)
 
 
 class TestAddDateExif:

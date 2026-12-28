@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 import numpy as np
 from wildlife_datasets.datasets import WildlifeDataset
+from wildlife_tools.data import ImageDataset
 from wildlife_tools.similarity import PairSelector, SimilarityPipeline
 
 from ..models import Wildfusion_Similarity
@@ -44,7 +45,7 @@ class SinglePipelineSpec(PipelineSpec):
     ) -> np.ndarray:
         if self.pipeline is None:
             raise RuntimeError(f"{self.name}: call build() before compute()")
-        similarity = self.pipeline(query, database)
+        similarity = self.pipeline(ImageDataset(query), ImageDataset(database))
 
         # SinglePipelineSpec computes the full similarity matrix (no shortlisting), so the
         # ignore mask has to be applied here explicitly instead of via pair_selector.

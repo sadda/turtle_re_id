@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
+from wildlife_tools.data import ImageDataset
 
 from animal_re_id.config import load_paths
 from animal_re_id.datasets import get_matching_dataset
@@ -33,15 +34,14 @@ class Timer:
 
 def get_subset(matching_dataset, idx, transform):
     wildlife_dataset = matching_dataset.wildlife_dataset.get_subset(idx)
-    wildlife_dataset.transform = transform
-    return wildlife_dataset
+    return ImageDataset(wildlife_dataset, transform=transform)
 
 
 class PreloadedDataset:
-    def __init__(self, wildlife_dataset) -> None:
-        self.metadata = wildlife_dataset.metadata
-        self.col_label = wildlife_dataset.col_label
-        self.items = [wildlife_dataset[i] for i in range(len(wildlife_dataset))]
+    def __init__(self, image_dataset) -> None:
+        self.metadata = image_dataset.metadata
+        self.col_label = image_dataset.col_label
+        self.items = [image_dataset[i] for i in range(len(image_dataset))]
 
     def __len__(self) -> int:
         return len(self.items)
@@ -70,7 +70,7 @@ for dataset_name in dataset_names:
     paths = load_paths(dataset_name, local_path=local_path)
     config = get_similarity_dataset_config(dataset_name, B=B)
 
-    detector_dataset = get_subset(get_matching_dataset(dataset_name, paths, img_load="full"), range(n_samples), None)
+    detector_dataset = get_subset(get_matching_dataset(dataset_name, paths, view=None), range(n_samples), None)
 
     with Timer("cpu") as timer:
         detector_loaded = PreloadedDataset(detector_dataset)
@@ -95,7 +95,7 @@ for dataset_name in dataset_names:
             }
         )
 
-    matching_dataset = get_matching_dataset(dataset_name, paths, img_load=config.img_load)
+    matching_dataset = get_matching_dataset(dataset_name, paths, view=config.view)
 
     for device in devices:
         for pipeline_spec in config.pipeline_specs:

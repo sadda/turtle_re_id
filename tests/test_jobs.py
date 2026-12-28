@@ -67,7 +67,7 @@ class TestSimilarityJob:
         assert saved_key == job.run_spec.key_parts()
         assert saved_data["name"] == "dino"
         assert saved_data["B"] == 5
-        assert saved_data["img_load"] == "bbox"
+        assert saved_data["view"] == "bbox"
         assert saved_data["matching_part"] == "heads"
         assert saved_data["match_opposite_sides"] == "allow_all"
         assert saved_data["split_year"] == "2021"

@@ -5,13 +5,13 @@ import pytest
 from wildlife_datasets.datasets import WildlifeDataset
 
 
-def make_wildlife_dataset(df: pd.DataFrame, img_load: str = "full", root: str | None = None) -> WildlifeDataset:
+def make_wildlife_dataset(df: pd.DataFrame, view: str | None = None, root: str | None = None) -> WildlifeDataset:
     """Build a real, lightweight WildlifeDataset backed by an in-memory dataframe.
 
     Passing root=None and check_files=False avoids touching the filesystem,
     so this is safe to use as a stand-in wherever a WildlifeDataset is expected.
     """
-    return WildlifeDataset(root=root, df=df, img_load=img_load, check_files=False)
+    return WildlifeDataset(root=root, df=df, view=view, check_files=False)
 
 
 @pytest.fixture

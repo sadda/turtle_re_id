@@ -267,8 +267,8 @@ class TestWrapperClassesWiring:
         captured_kwargs: dict[str, Any] = {}
 
         class FakeSMSRC:
-            def __init__(self, root: str, img_load: str | None = None, load_segmentation: bool | None = None, load_label: bool | None = None, **kwargs: Any) -> None:
-                captured_kwargs.update(root=root, img_load=img_load, load_segmentation=load_segmentation, load_label=load_label)
+            def __init__(self, root: str, view: str | None = None, load_segmentation: bool | None = None, **kwargs: Any) -> None:
+                captured_kwargs.update(root=root, view=view, load_segmentation=load_segmentation)
                 self.metadata = df.copy()
                 self.root = root
 
@@ -283,9 +283,8 @@ class TestWrapperClassesWiring:
         matching_dataset = TurtlesOfSMSRC("/data/root")
 
         assert captured_kwargs["root"] == "/data/root"
-        assert captured_kwargs["img_load"] == "bbox"
+        assert captured_kwargs["view"] == "bbox"
         assert captured_kwargs["load_segmentation"] is True
-        assert captured_kwargs["load_label"] is True
         assert len(matching_dataset.wildlife_dataset.metadata) == 1
 
     def test_turtles_of_smsrc_from_paths_uses_root_key(self, monkeypatch: pytest.MonkeyPatch) -> None:

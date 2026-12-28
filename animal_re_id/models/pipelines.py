@@ -6,6 +6,7 @@ import timm
 import torchvision.transforms as T
 from transformers import AutoImageProcessor, AutoModel
 from wildlife_datasets.datasets import WildlifeDataset
+from wildlife_tools.data import ImageDataset
 from wildlife_tools.features import (
     AlikedExtractor,
     DeDoDeExtractor,
@@ -43,7 +44,7 @@ class Wildfusion_Similarity:
         )
 
     def __call__(self, query: WildlifeDataset, database: WildlifeDataset) -> np.ndarray:
-        similarity = self.wildfusion(query, database, B=self.B)
+        similarity = self.wildfusion(ImageDataset(query), ImageDataset(database), B=self.B)
         return similarity.astype(np.float64)
 
     def set_pair_selector(self, pair_selector: PairSelector) -> None:

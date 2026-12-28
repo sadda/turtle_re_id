@@ -1,16 +1,16 @@
 from .datasets import MatchingDataset, SeaTurtleID2022, StripeSpotter, TurtlesOfSMSRC, TurtlewatchEgypt_New
 
 
-def get_matching_dataset(dataset_name: str, paths: dict, img_load: str = "bbox") -> MatchingDataset:
+def get_matching_dataset(dataset_name: str, paths: dict, view: str | None = "bbox") -> MatchingDataset:
     if dataset_name == "TurtlewatchEgypt":
         matching_dataset_class = TurtlewatchEgypt_New
-        dataset_kwargs = {"img_load": img_load, "remove_unknown": True}
+        dataset_kwargs = {"view": view, "remove_unknown": True}
     elif dataset_name == "SeaTurtleID2022":
         matching_dataset_class = SeaTurtleID2022
-        dataset_kwargs = {"img_load": img_load}
+        dataset_kwargs = {"view": view}
     elif dataset_name == "TurtlesOfSMSRC":
         matching_dataset_class = TurtlesOfSMSRC
-        dataset_kwargs = {"img_load": img_load}
+        dataset_kwargs = {"view": view}
     elif dataset_name == "StripeSpotter":
         matching_dataset_class = StripeSpotter
         dataset_kwargs = {}

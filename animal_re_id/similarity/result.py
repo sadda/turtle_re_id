@@ -12,7 +12,7 @@ class SimilarityResult:
     database: WildlifeDataset
     name: str
     B: int | None
-    img_load: str
+    view: str | None
     matching_part: str
     match_opposite_sides: Any
     split_year: str
@@ -24,7 +24,7 @@ class SimilarityResult:
             "database": self.database,
             "name": self.name,
             "B": self.B,
-            "img_load": self.img_load,
+            "view": self.view,
             "matching_part": self.matching_part,
             "match_opposite_sides": self.match_opposite_sides,
             "split_year": self.split_year,

@@ -56,7 +56,7 @@ for i in tqdm(range(len(dataset))):
     if os.path.exists(path_new):
         continue
 
-    image = dataset[i]
+    image = dataset[i].image
     assert isinstance(image, Image.Image)
     seg_image = segment_image(processor, image)
 
@@ -71,6 +71,6 @@ idx = [0, 2, 5, 8, 9, 10]
 dataset = StripeSpotter(destination_directory)
 dataset.plot_grid(idx=idx, rotate=False, n_cols=3, n_rows=2, img_min=300)
 plt.savefig("StripeSpotter_full.png", dpi=300, bbox_inches="tight")
-dataset = StripeSpotter(destination_directory, img_load="bbox")
+dataset = StripeSpotter(destination_directory, view="bbox")
 dataset.plot_grid(idx=idx, rotate=False, n_cols=3, n_rows=2, img_min=300)
 plt.savefig("StripeSpotter_flanks.png", dpi=300, bbox_inches="tight")

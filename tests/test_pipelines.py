@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 import numpy as np
 import pytest
 from numpy.typing import NDArray
+from wildlife_datasets.datasets import WildlifeDataset
 from wildlife_tools.similarity.calibration import IsotonicCalibration
 
 import animal_re_id.models.pipelines as pipelines_module
@@ -51,13 +52,19 @@ class TestWildfusionSimilarity:
         _, kwargs = fake_cls.call_args
         assert kwargs["pair_selector"] is pair_selector
 
-    def test_call_invokes_wildfusion_with_B_and_casts_to_float64(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_call_invokes_wildfusion_with_B_and_casts_to_float64(self, monkeypatch: pytest.MonkeyPatch, simple_wildlife_dataset: WildlifeDataset) -> None:
         _, fake_instance = self._patch_wildfusion(monkeypatch, np.array([[1, 2], [3, 4]], dtype=np.int32))
         sim = Wildfusion_Similarity("priority", "pipeline", B=7)
 
-        result = sim("query", "database")
+        query = simple_wildlife_dataset.get_subset([0, 1])
+        database = simple_wildlife_dataset.get_subset([2, 3])
+        result = sim(query, database)
 
-        fake_instance.assert_called_once_with("query", "database", B=7)
+        fake_instance.assert_called_once()
+        args, kwargs = fake_instance.call_args
+        assert args[0].dataset is query
+        assert args[1].dataset is database
+        assert kwargs == {"B": 7}
         assert result.dtype == np.float64
         assert np.array_equal(result, np.array([[1, 2], [3, 4]]))
 

@@ -21,11 +21,11 @@ class SimilarityDatasetConfig:
     pipeline_specs: Sequence[PipelineSpec]
     ignore_pairs_policies: Sequence[IgnorePairsPolicy]
     splitters: Sequence[Splitter]
-    img_load: str = "bbox"
+    view: str | None = "bbox"
 
     def run_specs(self) -> list[SimilarityRunSpec]:
         return [
-            SimilarityRunSpec(pipeline_spec, ignore_policy, splitter, matching_part, self.img_load)
+            SimilarityRunSpec(pipeline_spec, ignore_policy, splitter, matching_part, self.view)
             for pipeline_spec in self.pipeline_specs
             for ignore_policy in self.ignore_pairs_policies
             for splitter in self.splitters
@@ -33,7 +33,7 @@ class SimilarityDatasetConfig:
         ]
 
 
-def get_similarity_dataset_config(dataset_name: str, B: int = 100, img_load: str = "bbox") -> SimilarityDatasetConfig:
+def get_similarity_dataset_config(dataset_name: str, B: int = 100, view: str | None = "bbox") -> SimilarityDatasetConfig:
     """
     Config shared by similarity compute and analysis: enough to build cache keys
     (pipeline names/B, ignore-policy cache keys, split names) without instantiating
@@ -51,7 +51,7 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, img_load: str
                 AllowAllPairsPolicy(cache_key=True),
             ],
             splitters=[ClosedSetYearSplitter(int(split_year)) for split_year in np.arange(2018, 2026)],
-            img_load=img_load,
+            view=view,
         )
     elif dataset_name == "SeaTurtleID2022":
         return SimilarityDatasetConfig(
@@ -65,7 +65,7 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, img_load: str
                 AllowAllPairsPolicy(cache_key=True),
             ],
             splitters=[ClosedSetYearSplitter(int(split_year)) for split_year in np.arange(2011, 2023)],
-            img_load=img_load,
+            view=view,
         )
     elif dataset_name == "TurtlesOfSMSRC":
         return SimilarityDatasetConfig(
@@ -76,7 +76,7 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, img_load: str
             ],
             ignore_pairs_policies=[CombinedIgnorePairsPolicy(cache_key=None)],
             splitters=[DiscoverySplitter()],
-            img_load=img_load,
+            view=view,
         )
     elif dataset_name == "StripeSpotter":
         return SimilarityDatasetConfig(
@@ -87,7 +87,7 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, img_load: str
             ],
             ignore_pairs_policies=[AllowAllPairsPolicy(cache_key=None)],
             splitters=MultiSeedClosedSetSplitter(0.5, seed=666, n_splits=5).build(),
-            img_load=img_load,
+            view=view,
         )
     else:
         raise ValueError(f"Unknown dataset: {dataset_name}")

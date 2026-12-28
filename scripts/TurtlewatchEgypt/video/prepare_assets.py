@@ -100,7 +100,7 @@ for key, dets in detections.items():
             }
         )
 df = pd.DataFrame(rows)
-dataset = WildlifeDataset(root=root_assets, df=df, img_load="bbox", load_label=True)
+dataset = WildlifeDataset(root=root_assets, df=df, view="bbox")
 
 pipeline = get_pipeline_aliked(device=device)
 matcher = MatchLightGlue(features="aliked", collector=CollectAll(), init_threshold=init_threshold)

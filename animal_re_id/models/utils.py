@@ -3,7 +3,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 from PIL import Image
 from wildlife_datasets.datasets import WildlifeDataset
-from wildlife_tools.data import FeatureDataset
+from wildlife_tools.data import FeatureDataset, ImageDataset
 from wildlife_tools.similarity import CollectAll, MatchLightGlue, SimilarityPipeline
 from wildlife_tools.similarity.pairwise.utils import visualise_matches as wt_visualise_matches
 
@@ -11,10 +11,9 @@ from wildlife_tools.similarity.pairwise.utils import visualise_matches as wt_vis
 def extract_features(dataset: WildlifeDataset, pipeline: SimilarityPipeline, i: str) -> tuple[Image.Image, FeatureDataset]:
     j = get_index(dataset, i)
     dataset = dataset.get_subset([j])
-    with dataset.temporary_attrs(transform=pipeline.transform.transforms[0]):
-        img, _ = dataset[0]
-    with dataset.temporary_attrs(transform=pipeline.transform):
-        features = pipeline.extractor(dataset)
+    resize = pipeline.transform.transforms[0]
+    img = resize(dataset[0].image)
+    features = pipeline.extractor(ImageDataset(dataset, transform=pipeline.transform))
     return img, features
 
 
