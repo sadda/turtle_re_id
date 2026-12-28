@@ -89,5 +89,16 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, view: str | N
             splitters=MultiSeedClosedSetSplitter(0.5, seed=666, n_splits=5).build(),
             view=view,
         )
+    elif dataset_name == "Melops":
+        return SimilarityDatasetConfig(
+            matching_parts=["heads", "headless"],
+            pipeline_specs=[
+                SinglePipelineSpec("miew", get_pipeline_miew, B=B),
+                WildfusionPipelineSpec("miew-aliked", get_pipeline_miew, get_pipeline_aliked, B=B),
+            ],
+            ignore_pairs_policies=[MetadataIgnorePairsPolicy(cache_key=False)],
+            splitters=[ClosedSetYearSplitter(int(split_year)) for split_year in np.arange(2019, 2025)],
+            view=view,
+        )
     else:
         raise ValueError(f"Unknown dataset: {dataset_name}")

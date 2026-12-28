@@ -399,3 +399,33 @@ class StripeSpotter(MatchingDataset):
     @classmethod
     def from_paths(cls, paths: dict, dataset_kwargs: dict | None = None) -> Self:
         return cls(resolve_path(paths["root"]), dataset_kwargs=dataset_kwargs)
+
+
+class Melops(MatchingDataset):
+    def __init__(self, root: str, dataset_kwargs: dict | None = None) -> None:
+        matching_parts = {
+            "heads": {"labels": ["head"], "cols_unequal": ["orientation"]},
+            "headless": {"labels": ["headless"], "cols_unequal": ["orientation"]},
+        }
+
+        dataset_kwargs = dict(dataset_kwargs or {})
+        view = dataset_kwargs.pop("view", "bbox")
+
+        metadata_h = wd_datasets.Melops(root, bbox="head").metadata
+        metadata_b = wd_datasets.Melops(root, bbox="headless").metadata
+
+        metadata_h["image_id"] = "h_" + metadata_h["image_id"].astype(str)
+        metadata_h["label"] = "head"
+        metadata_b["image_id"] = "b_" + metadata_b["image_id"].astype(str)
+        metadata_b["label"] = "headless"
+
+        metadata = pd.concat((metadata_h, metadata_b))
+        metadata["year"] = pd.to_datetime(metadata["date"]).dt.year
+        metadata["encounter_id"] = metadata["identity"] + "_" + metadata["date"]
+
+        wildlife_dataset = wd_datasets.WildlifeDataset(root, df=metadata, view=view)
+        super().__init__(wildlife_dataset, matching_parts)
+
+    @classmethod
+    def from_paths(cls, paths: dict, dataset_kwargs: dict | None = None) -> Self:
+        return cls(resolve_path(paths["root"]), dataset_kwargs=dataset_kwargs)

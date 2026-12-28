@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pair_selectors import PooledSelector, Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
-from animal_re_id.datasets import SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
+from animal_re_id.datasets import Melops, SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
 from animal_re_id.models import IdentityCalibration, IsotonicCalibration
 from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
@@ -80,6 +80,25 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             ],
             matching_part_base="flanks",
             y_max1=60,
+            y_max2=300,
+        )
+    elif dataset_name == "Melops":
+        dataset_true = Melops.from_paths(paths).wildlife_dataset
+        return DatasetSetup(
+            dataset_true=dataset_true,
+            name_priority="miew",
+            name_matcher="miew-aliked",
+            # Every part alone spends the whole budget, merged splits it among the parts by shares
+            selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
+            + [
+                SharesSelector("merged 70/30", IdentityCalibration(matching_parts), {"heads": 0.7, "headless": 0.3}),
+                SharesSelector("merged 50/50", IdentityCalibration(matching_parts), {"heads": 0.5, "headless": 0.5}),
+                SharesSelector("merged 30/70", IdentityCalibration(matching_parts), {"heads": 0.3, "headless": 0.7}),
+                PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
+                PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
+            ],
+            matching_part_base="heads",
+            y_max1=300,
             y_max2=300,
         )
     else:
