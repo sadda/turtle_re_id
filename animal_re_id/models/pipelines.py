@@ -21,6 +21,8 @@ from wildlife_tools.similarity import CosineSimilarity, MatchLightGlue, PairSele
 from wildlife_tools.similarity.calibration import IsotonicCalibration
 from wildlife_tools.similarity.wildfusion import SimilarityPipeline, WildFusion
 
+from .miewid import load_miewid
+
 
 class Wildfusion_Similarity:
     def __init__(
@@ -102,7 +104,7 @@ def get_pipeline_miew(device: str = "cpu", cache_prefix: str | None = None, use_
     return SimilarityPipeline(
         matcher=CosineSimilarity(),
         extractor=DeepFeatures.lazy_load(
-            functools.partial(AutoModel.from_pretrained, "conservationxlabs/miewid-msv3", trust_remote_code=True),
+            load_miewid,
             device=device,
             batch_size=8,
             cache_path=f"{cache_prefix}_miewid3-{img_size}.lmdb" if cache_prefix else None,
