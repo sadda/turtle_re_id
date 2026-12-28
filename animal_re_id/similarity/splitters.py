@@ -144,19 +144,6 @@ class ClosedSetSplitter(Splitter):
         return f"closed-{self.ratio_train}-{self.seed}"
 
 
-class MultiSeedClosedSetSplitter:
-    """Builds several ClosedSetSplitter instances with the same ratio but different seeds."""
-
-    def __init__(self, ratio_train: float, n_splits: int, seed: int = 666, identity_col: str = "identity") -> None:
-        self.ratio_train = ratio_train
-        self.n_splits = n_splits
-        self.seed = seed
-        self.identity_col = identity_col
-
-    def build(self) -> list[ClosedSetSplitter]:
-        return [ClosedSetSplitter(self.ratio_train, seed=self.seed + i, identity_col=self.identity_col) for i in range(self.n_splits)]
-
-
 class DiscoverySplitter(Splitter):
     database_query_matching = False
 

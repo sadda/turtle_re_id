@@ -376,31 +376,6 @@ class TurtlewatchEgypt_Combined(MatchingDataset):
         )
 
 
-class StripeSpotter(MatchingDataset):
-    def __init__(self, root: str, dataset_kwargs: dict | None = None) -> None:
-        matching_parts = {
-            "bodies": {"labels": ["body"], "cols_unequal": []},
-            "flanks": {"labels": ["flank"], "cols_unequal": []},
-        }
-
-        metadata_flanks = wd_datasets.StripeSpotter(root).metadata
-        metadata_flanks["encounter_id"] = range(len(metadata_flanks))
-        metadata_flanks["year"] = 2011
-        metadata_flanks["label"] = "flank"
-        metadata_bodies = metadata_flanks.copy()
-        metadata_bodies["label"] = "body"
-        metadata_bodies["bbox"] = None
-
-        metadata = pd.concat((metadata_flanks, metadata_bodies))
-        wildlife_dataset = wd_datasets.WildlifeDataset(root, df=metadata, view="bbox")
-
-        super().__init__(wildlife_dataset, matching_parts)
-
-    @classmethod
-    def from_paths(cls, paths: dict, dataset_kwargs: dict | None = None) -> Self:
-        return cls(resolve_path(paths["root"]), dataset_kwargs=dataset_kwargs)
-
-
 class Melops(MatchingDataset):
     def __init__(self, root: str, dataset_kwargs: dict | None = None) -> None:
         matching_parts = {

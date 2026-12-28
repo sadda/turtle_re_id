@@ -1,4 +1,4 @@
-from .datasets import MatchingDataset, Melops, SeaTurtleID2022, StripeSpotter, TurtlesOfSMSRC, TurtlewatchEgypt_New
+from .datasets import MatchingDataset, Melops, SeaTurtleID2022, TurtlesOfSMSRC, TurtlewatchEgypt_New
 
 
 def get_matching_dataset(dataset_name: str, paths: dict, view: str | None = "bbox") -> MatchingDataset:
@@ -11,9 +11,6 @@ def get_matching_dataset(dataset_name: str, paths: dict, view: str | None = "bbo
     elif dataset_name == "TurtlesOfSMSRC":
         matching_dataset_class = TurtlesOfSMSRC
         dataset_kwargs = {"view": view}
-    elif dataset_name == "StripeSpotter":
-        matching_dataset_class = StripeSpotter
-        dataset_kwargs = {}
     elif dataset_name == "Melops":
         matching_dataset_class = Melops
         dataset_kwargs = {"view": view}

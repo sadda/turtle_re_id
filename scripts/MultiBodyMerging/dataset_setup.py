@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pair_selectors import FittedSharesSelector, PooledSelector, Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
-from animal_re_id.datasets import Melops, SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
+from animal_re_id.datasets import Melops, SeaTurtleID2022, combine_datasets_twe_from_paths
 from animal_re_id.models import IdentityCalibration, IsotonicCalibration, IsotonicMeanCalibration, LogisticCalibration
 from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
@@ -63,26 +63,6 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
                 PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
             ],
             matching_part_base="heads",
-            y_max1=60,
-            y_max2=300,
-        )
-    elif dataset_name == "StripeSpotter":
-        dataset_true = StripeSpotter.from_paths(paths).wildlife_dataset
-        dataset_true = dataset_true.get_subset(range(int(len(dataset_true) / 2)))
-        return DatasetSetup(
-            dataset_true=dataset_true,
-            name_priority="dino",
-            name_matcher="dino-aliked",
-            # Every part alone spends the whole budget, merged splits it among the parts by shares
-            selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
-            + [
-                SharesSelector("merged 90/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "flanks": 0.9}),
-                SharesSelector("merged 80/20", IdentityCalibration(matching_parts), {"bodies": 0.2, "flanks": 0.8}),
-                SharesSelector("merged 50/50", IdentityCalibration(matching_parts), {"bodies": 0.5, "flanks": 0.5}),
-                PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
-                PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
-            ],
-            matching_part_base="flanks",
             y_max1=60,
             y_max2=300,
         )

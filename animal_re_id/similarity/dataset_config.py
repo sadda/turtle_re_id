@@ -12,7 +12,7 @@ from ..models import (
 from .ignore_pairs_policy import AllowAllPairsPolicy, CombinedIgnorePairsPolicy, IgnorePairsPolicy, MetadataIgnorePairsPolicy
 from .pipeline_spec import PipelineSpec, SinglePipelineSpec, WildfusionPipelineSpec
 from .run_spec import SimilarityRunSpec
-from .splitters import ClosedSetYearSplitter, DiscoverySplitter, MultiSeedClosedSetSplitter, Splitter
+from .splitters import ClosedSetYearSplitter, DiscoverySplitter, Splitter
 
 
 @dataclass
@@ -76,17 +76,6 @@ def get_similarity_dataset_config(dataset_name: str, B: int = 100, view: str | N
             ],
             ignore_pairs_policies=[CombinedIgnorePairsPolicy(cache_key=None)],
             splitters=[DiscoverySplitter()],
-            view=view,
-        )
-    elif dataset_name == "StripeSpotter":
-        return SimilarityDatasetConfig(
-            matching_parts=["bodies", "flanks"],
-            pipeline_specs=[
-                SinglePipelineSpec("dino", get_pipeline_dino, B=B),
-                WildfusionPipelineSpec("dino-aliked", get_pipeline_dino, get_pipeline_aliked, B=B),
-            ],
-            ignore_pairs_policies=[AllowAllPairsPolicy(cache_key=None)],
-            splitters=MultiSeedClosedSetSplitter(0.5, seed=666, n_splits=5).build(),
             view=view,
         )
     elif dataset_name == "Melops":

@@ -8,9 +8,9 @@ warnings.filterwarnings("ignore")
 
 
 dataset_name = "SeaTurtleID2022"
-# dataset_name = "StripeSpotter"
 # dataset_name = "TurtlewatchEgypt"
 # dataset_name = "TurtlesOfSMSRC"
+# dataset_name = "Melops"
 
 B = 100
 device = "cuda"

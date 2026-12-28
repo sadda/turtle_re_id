@@ -2,7 +2,6 @@ from .datasets import (
     Dataset_TurtleDetector,
     Melops,
     SeaTurtleID2022,
-    StripeSpotter,
     TurtlesFromMetadata,
     TurtlesOfSMSRC,
     TurtlewatchEgypt_Citizen,

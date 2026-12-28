@@ -32,11 +32,6 @@
     "root_features": "features/TurtlesOfSMSRC",
     "root_similarity": "similarity/TurtlesOfSMSRC"
   },
-  "StripeSpotter": {
-    "root": "data/StripeSpotter",
-    "root_features": "features/StripeSpotter",
-    "root_similarity": "similarity/StripeSpotter"
-  },
   "Melops": {
     "root": "data/Melops",
     "root_features": "features/Melops",
