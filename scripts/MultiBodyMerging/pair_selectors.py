@@ -58,6 +58,29 @@ class SharesSelector(Selector):
         return selected
 
 
+class FittedSharesSelector(SharesSelector):
+    # The calibration is fitted on (query encounter, database identity) scores selected with the same shares and B as for the queries
+    def fit(self, pairs: pd.DataFrame) -> None:
+        self.pairs = pairs.sort_values("priority", ascending=False, kind="stable")
+
+    def fit_calibration(self, B: int) -> None:
+        budgets = self.get_budgets(B)
+        rank = self.pairs.groupby(["matching_part", "encounter_query"]).cumcount()
+        budget = self.pairs["matching_part"].map(budgets).astype(float)
+        pairs = self.pairs[rank < budget]
+
+        matching_parts = self.calibration.matching_parts
+        groups = pairs.groupby(["encounter_query", "identity_database"])
+        hits = groups["hit"].first()
+        scores = pairs.groupby(["encounter_query", "identity_database", "matching_part"])["matcher"].max()
+        scores = scores.unstack("matching_part").reindex(index=hits.index, columns=matching_parts)
+        self.calibration.fit(scores.fillna(-np.inf).to_numpy(dtype=float), hits.to_numpy(dtype=bool))
+
+    def select(self, similarities: dict[str, Similarities], B: int) -> dict[str, np.ndarray]:
+        self.fit_calibration(B)
+        return super().select(similarities, B)
+
+
 class PooledSelector(Selector):
     # The pairs of all matching parts compete for the budget, the pairs with the highest calibrated priority are selected
     def __init__(self, name: str, calibration: Calibration, calibration_priority: Calibration) -> None:
@@ -141,6 +164,8 @@ def get_shortlist_pairs(similarities: dict[str, Similarities]) -> pd.DataFrame:
             "matching_part": matching_part,
             "image_id_query": query["image_id"].to_numpy(),
             "image_id_database": database["image_id"].to_numpy(),
+            "encounter_query": query["encounter_id"].to_numpy(),
+            "identity_database": database["identity"].to_numpy(),
             "hit": query["identity"].to_numpy() == database["identity"].to_numpy(),
             "priority": similarity.priority[rows, columns],
             "matcher": similarity.matcher[rows, columns],

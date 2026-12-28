@@ -1,10 +1,10 @@
 from dataclasses import dataclass
 
-from pair_selectors import PooledSelector, Selector, SharesSelector, Similarities
+from pair_selectors import FittedSharesSelector, PooledSelector, Selector, SharesSelector, Similarities
 from wildlife_datasets.datasets import WildlifeDataset
 
 from animal_re_id.datasets import Melops, SeaTurtleID2022, StripeSpotter, combine_datasets_twe_from_paths
-from animal_re_id.models import IdentityCalibration, IsotonicCalibration
+from animal_re_id.models import IdentityCalibration, IsotonicCalibration, IsotonicMeanCalibration, LogisticCalibration
 from animal_re_id.similarity import SimilarityCache, SimilarityRunSpec
 
 
@@ -35,6 +35,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             + [
                 SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
                 SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                FittedSharesSelector("merged 70/10 isotonic mean", IsotonicMeanCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                FittedSharesSelector("merged 70/10 logistic", LogisticCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
                 SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
                 PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
                 PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
@@ -54,6 +56,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             + [
                 SharesSelector("merged 85/5", IdentityCalibration(matching_parts), {"bodies": 0.05, "heads": 0.85, "front flippers": 0.05, "hind flippers": 0.05}),
                 SharesSelector("merged 70/10", IdentityCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                FittedSharesSelector("merged 70/10 isotonic mean", IsotonicMeanCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
+                FittedSharesSelector("merged 70/10 logistic", LogisticCalibration(matching_parts), {"bodies": 0.1, "heads": 0.7, "front flippers": 0.1, "hind flippers": 0.1}),
                 SharesSelector("merged 25/25", IdentityCalibration(matching_parts), {"bodies": 0.25, "heads": 0.25, "front flippers": 0.25, "hind flippers": 0.25}),
                 PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
                 PooledSelector("pooled isotonic", IdentityCalibration(matching_parts), IsotonicCalibration(matching_parts)),
@@ -92,6 +96,8 @@ def get_dataset_setup(dataset_name: str, paths: dict, matching_parts: list[str])
             selectors=[SharesSelector(matching_part, IdentityCalibration([matching_part]), {matching_part: 1.0}) for matching_part in matching_parts]
             + [
                 SharesSelector("merged 70/30", IdentityCalibration(matching_parts), {"heads": 0.7, "headless": 0.3}),
+                FittedSharesSelector("merged 70/30 isotonic mean", IsotonicMeanCalibration(matching_parts), {"heads": 0.7, "headless": 0.3}),
+                FittedSharesSelector("merged 70/30 logistic", LogisticCalibration(matching_parts), {"heads": 0.7, "headless": 0.3}),
                 SharesSelector("merged 50/50", IdentityCalibration(matching_parts), {"heads": 0.5, "headless": 0.5}),
                 SharesSelector("merged 30/70", IdentityCalibration(matching_parts), {"heads": 0.3, "headless": 0.7}),
                 PooledSelector("pooled", IdentityCalibration(matching_parts), IdentityCalibration(matching_parts)),
