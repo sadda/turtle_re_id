@@ -180,6 +180,33 @@ class TestSelectDetections:
         wildlife_dataset = select_detections(make_wd(pd.DataFrame(rows)), score_threshold=0.8, score_min=0.3, max_per_encounter=10, min_per_encounter=1)
         assert len(wildlife_dataset.metadata) == 3
 
+    def test_returns_original_rows_in_label_encounter_and_score_order(self) -> None:
+        rows = [
+            ("turtle", "e1", 0.3),
+            ("head", "e2", 0.8),
+            ("head", "e1", 0.5),
+            ("head", "e2", 0.9),
+            ("head", "e1", 0.4),
+            ("head", None, 1.0),
+            ("head", "e1", None),
+        ]
+        df = pd.DataFrame(rows, columns=["label", "encounter_id", "score"])
+        df["path"] = [f"{i}.jpg" for i in range(len(df))]
+        df["identity"] = "x"
+        dataset = make_wd(df)
+        dataset.metadata.index = dataset.metadata["path"]
+
+        selected = select_detections(dataset, min_per_encounter=1)
+        assert list(selected.metadata["path"]) == ["2.jpg", "3.jpg", "1.jpg", "0.jpg"]
+
+    def test_preserves_per_encounter_sort_when_scores_tie_at_the_cutoff(self) -> None:
+        scores = [0.8, 0.9, 1.0, 0.9] * 8
+        rows = [{"path": f"{i}.jpg", "identity": "x", "label": "head", "encounter_id": "e1", "score": score} for i, score in enumerate(scores)]
+        df = pd.DataFrame(rows)
+        expected = df.sort_values("score", ascending=False).head(10)
+        selected = select_detections(make_wd(df), max_per_encounter=10)
+        assert list(selected.metadata["path"]) == list(expected["path"])
+
 
 class FakeTWE:
     def __init__(

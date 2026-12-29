@@ -140,19 +140,19 @@ def select_detections(
     max_per_encounter: int = MAX_PER_ENCOUNTER,
     min_per_encounter: int = MIN_PER_ENCOUNTER,
 ) -> wd_datasets.WildlifeDataset:
-    mask = []
-    for _, df_label in wildlife_dataset.metadata.groupby("label"):
-        for _, df_encounter in df_label.groupby("encounter_id"):
-            df_encounter = df_encounter.sort_values("score", ascending=False)
-            df_encounter = df_encounter.iloc[:max_per_encounter]
-            df_encounter = df_encounter[df_encounter["score"] >= score_min]
-            n_above = (df_encounter["score"] >= score_threshold).sum()
-            if n_above >= min_per_encounter:
-                df_encounter = df_encounter.iloc[:n_above]
-            else:
-                df_encounter = df_encounter.iloc[:min_per_encounter]
-            mask.extend(df_encounter.index)
-    return wildlife_dataset.get_subset(mask)
+    keys = ["label", "encounter_id"]
+    metadata = wildlife_dataset.metadata[keys + ["score"]]
+    scores = metadata["score"].array
+    positions = []
+    # Sort scores within each group to keep the same detections when scores tie at the cutoff.
+    for group in metadata.groupby(keys, observed=True).indices.values():
+        order = scores[group].argsort(ascending=False)
+        positions.extend(group[order[:max_per_encounter]])
+
+    ranked = metadata.iloc[positions]
+    rank = ranked.groupby(keys, sort=False, observed=True).cumcount()
+    keep = (ranked["score"] >= score_min) & ((rank < min_per_encounter) | (ranked["score"] >= score_threshold))
+    return wildlife_dataset.get_subset(ranked.index[keep])
 
 
 class TurtlesOfSMSRC(MatchingDataset):
