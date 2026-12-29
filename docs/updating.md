@@ -40,6 +40,8 @@ After the verification, copy `answers.csv` from the Image Comparator folder next
     | `conflict` | Two different individuals were answered **Same**. | Check the pairs of this encounter again in Image Comparator. |
     | `None` | No candidate was answered **Same**, but some were not answered. | Answer the remaining pairs, or leave the encounter in the query for the next round. |
 
+    If you answer **Different** for one candidate, Image Comparator skips the other photos of that candidate. These blank rows do not keep the encounter open. For unknown database identities, each database encounter counts as a separate candidate.
+
     !!! note
         `new` means that the individual is not among the checked candidates. Rarely, an individual which is in the database was not proposed at all, and it is marked `new` too. If you know the population well, check the `new` encounters before giving them a new identity.
 

@@ -88,17 +88,32 @@ def answers_to_errors(answers: pd.DataFrame, metadata: pd.DataFrame) -> pd.DataF
     return errors
 
 
+def _all_candidates_different(answers: pd.DataFrame, col_identity: str) -> bool:
+    different = answers["answer"].eq(ANSWER_DIFFERENT).fillna(False)
+    if different.all():
+        return True
+
+    # Image Comparator skips further pairs with the same rejected candidate.
+    identity = answers[col_identity]
+    unknown = identity.isna() | (identity == "unknown")
+    decided = different | identity.isin(identity[different & ~unknown])
+    if "encounter2" in answers:
+        # Each unknown database encounter is a separate candidate.
+        encounter = answers["encounter2"]
+        decided |= unknown & encounter.isin(encounter[different & unknown].dropna())
+    return bool(decided.all())
+
+
 def answers_to_predictions(answers: pd.DataFrame, col_encounter: str = "encounter1", col_identity: str = "identity2") -> pd.DataFrame:
     rows = []
     for encounter, answers_encounter in answers.groupby(col_encounter, sort=False):
         is_same = answers_encounter["answer"] == ANSWER_SAME
-        is_different = answers_encounter["answer"] == ANSWER_DIFFERENT
         identities_same = answers_encounter.loc[is_same, col_identity].unique()
         if len(identities_same) == 1:
             prediction = identities_same[0]
         elif len(identities_same) > 1:
             prediction = PREDICTION_CONFLICT
-        elif is_different.all():
+        elif _all_candidates_different(answers_encounter, col_identity):
             prediction = PREDICTION_NEW
         else:
             prediction = PREDICTION_UNKNOWN
