@@ -120,6 +120,23 @@ class TestCombineDatasets:
         assert combined.metadata["encounter_id"].iloc[0] == "0_e1"
         assert pd.isnull(combined.metadata["encounter_id"].iloc[1])
 
+    def test_prefixes_numeric_encounters_without_rounding_or_filling_missing_ids(self) -> None:
+        ids = pd.Series([2**53 + 1, None], dtype="Int64")
+        ds1 = make_wd(pd.DataFrame({"path": ["a.jpg", "b.jpg"], "identity": ["x", "y"], "encounter_id": ids}))
+        ds2 = make_wd(pd.DataFrame({"path": ["c.jpg"], "identity": ["z"], "encounter_id": [42]}))
+        combined = combine_datasets([ds1, ds2], encounter_prefixes=iter(["old", "new"]))
+        encounters = combined.metadata["encounter_id"]
+        assert encounters.iloc[0] == "old_9007199254740993"
+        assert pd.isnull(encounters.iloc[1])
+        assert encounters.iloc[2] == "new_42"
+        pd.testing.assert_series_equal(ds1.metadata["encounter_id"], ids, check_names=False)
+
+    def test_missing_prefix_does_not_silently_drop_a_dataset(self) -> None:
+        ds1 = make_wd(pd.DataFrame({"path": ["a.jpg"], "identity": ["x"], "encounter_id": ["e1"]}))
+        ds2 = make_wd(pd.DataFrame({"path": ["b.jpg"], "identity": ["y"], "encounter_id": ["e1"]}))
+        with pytest.raises(ValueError, match="prefix"):
+            combine_datasets([ds1, ds2], encounter_prefixes=["first"])
+
     def test_original_dataset_metadata_not_mutated(self, tmp_path: Path) -> None:
         ds1 = make_wd(pd.DataFrame({"path": ["a.jpg"], "identity": ["x"], "encounter_id": ["e1"]}), root=str(tmp_path))
         original_path = ds1.metadata["path"].iloc[0]
@@ -206,6 +223,14 @@ class FakeTWE:
 
 
 class TestCombineDatasetsTwe:
+    def test_checks_prefixes_before_loading_any_year(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def unexpected_load(*args: Any, **kwargs: Any) -> None:
+            pytest.fail("Should check encounter prefixes before reading files")
+
+        monkeypatch.setattr(datasets_module.wd_datasets, "TurtlewatchEgypt_New", unexpected_load)
+        with pytest.raises(ValueError, match="prefix"):
+            combine_datasets_twe(master_root="/m", roots=["2019", "2020"], file_name="f.csv", encounter_prefixes=iter(["2019"]))
+
     def test_wires_root_paths_and_prefixes(self, monkeypatch: pytest.MonkeyPatch) -> None:
         created: list[dict[str, Any]] = []
 

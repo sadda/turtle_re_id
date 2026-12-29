@@ -3,6 +3,7 @@ import os
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Sequence
 from copy import deepcopy
+from itertools import islice
 from typing import Any, Self
 
 import pandas as pd
@@ -20,18 +21,29 @@ MIN_PER_ENCOUNTER = 2
 MatchingParts = dict[str, dict[str, list[str]]]
 
 
+def _encounter_prefixes(prefixes: Iterable | None, count: int) -> Sequence:
+    if prefixes is None:
+        return range(count)
+    values = list(islice(prefixes, count))
+    if len(values) < count:
+        raise ValueError(f"Expected an encounter prefix for each of {count} datasets, got {len(values)}.")
+    return values
+
+
+def _prefix_encounters(ids: pd.Series, prefix: Any) -> pd.Series:
+    # Mapping nullable integers directly can convert them to floats on pandas 2.
+    return ids.astype(object).map(lambda x: f"{prefix}_{x}", na_action="ignore")
+
+
 def combine_datasets(wildlife_datasets: Sequence[wd_datasets.WildlifeDataset], encounter_prefixes: Iterable | None = None, **kwargs: Any) -> wd_datasets.WildlifeDataset:
-    if encounter_prefixes is None:
-        encounter_prefixes = range(len(wildlife_datasets))
+    encounter_prefixes = _encounter_prefixes(encounter_prefixes, len(wildlife_datasets))
     metadatas = []
     for wildlife_dataset, encounter_prefix in zip(wildlife_datasets, encounter_prefixes):
         metadata = wildlife_dataset.metadata.copy()
         if wildlife_dataset.root is not None:
             metadata["path"] = wildlife_dataset.root + "/" + metadata["path"]
         if "encounter_id" in metadata.columns:
-            mask = ~metadata["encounter_id"].isnull()
-            new_encounter_id = metadata.loc[mask, "encounter_id"].apply(lambda x: f"{encounter_prefix}_{x}")
-            metadata.loc[mask, "encounter_id"] = new_encounter_id
+            metadata["encounter_id"] = _prefix_encounters(metadata["encounter_id"], encounter_prefix)
         metadatas.append(metadata)
     metadatas = pd.concat(metadatas)
     return wd_datasets.WildlifeDataset(root=None, df=metadatas, **kwargs)
@@ -47,8 +59,7 @@ def combine_datasets_twe(
 ) -> wd_datasets.TurtlewatchEgypt_New:
 
     dfs = []
-    if encounter_prefixes is None:
-        encounter_prefixes = range(len(roots))
+    encounter_prefixes = _encounter_prefixes(encounter_prefixes, len(roots))
     for root, encounter_prefix in zip(roots, encounter_prefixes):
         wildlife_dataset = wd_datasets.TurtlewatchEgypt_New(
             f"{master_root}/{root}",
@@ -56,7 +67,7 @@ def combine_datasets_twe(
             load_segmentation=load_segmentation,
         )
         wildlife_dataset.df["path"] = root.split("/")[-1] + "/" + wildlife_dataset.df["path"]
-        wildlife_dataset.df["encounter_id"] = wildlife_dataset.df["encounter_id"].apply(lambda x: f"{encounter_prefix}_{x}")
+        wildlife_dataset.df["encounter_id"] = _prefix_encounters(wildlife_dataset.df["encounter_id"], encounter_prefix)
         dfs.append(wildlife_dataset.df)
     df = pd.concat(dfs).reset_index(drop=True)
     return wd_datasets.TurtlewatchEgypt_New(root=master_root, df=df, **kwargs)
